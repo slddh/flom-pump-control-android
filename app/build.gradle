@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'lab.flom.control'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'lab.flom.control'
+        minSdk 33
+        targetSdk 36
+        versionCode 4
+        versionName '1.3.0'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+}
+
+dependencies {
+    implementation project(':usb-serial')
+}
+
+// Package the license texts with the APK as well as the source distribution.
+def licenseAssets = layout.buildDirectory.dir('generated/license-assets')
+def copyApkLicenses = tasks.register('copyApkLicenses', Sync) {
+    from(rootProject.file('LICENSE')) { rename { 'FLOM-Pump-Control.txt' } }
+    from(rootProject.file('vendor/usb-serial/LICENSE.txt')) { rename { 'usb-serial-for-android.txt' } }
+    into(licenseAssets.map { it.dir('licenses') })
+}
+android.sourceSets.main.assets.srcDir(licenseAssets)
+tasks.named('preBuild').configure { dependsOn(copyApkLicenses) }

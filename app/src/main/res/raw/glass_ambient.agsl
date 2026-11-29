@@ -1,0 +1,20 @@
+uniform float2 sceneSize;
+
+half4 main(float2 point) {
+    float2 uv = point / sceneSize;
+    float2 blue = (uv - float2(0.83, 0.22)) * float2(1.16, 1.04);
+    float2 aqua = (uv - float2(0.14, 0.64)) * float2(1.24, 1.05);
+    float2 violet = (uv - float2(0.94, 0.92)) * float2(1.31, 1.18);
+    float wave = uv.y - (0.68 - 0.35 * uv.x + 0.12 * sin(3.7 * uv.x));
+    float ribbon = exp(-125.0 * wave * wave) * (0.28 + 0.72 * uv.x);
+    float split = uv.y - (0.77 - 0.45 * uv.x + 0.07 * sin(5.0 * uv.x));
+    float glint = exp(-640.0 * split * split) * uv.x;
+
+    float3 base = float3(0.035, 0.057, 0.105);
+    base += float3(0.055, 0.142, 0.29) * exp(-5.2 * dot(blue, blue));
+    base += float3(0.018, 0.177, 0.198) * exp(-6.3 * dot(aqua, aqua));
+    base += float3(0.115, 0.055, 0.19) * exp(-8.6 * dot(violet, violet));
+    base += float3(0.023, 0.065, 0.087) * ribbon;
+    base += float3(0.012, 0.035, 0.056) * glint;
+    return half4(half3(base), 1.0);
+}

@@ -1,0 +1,37 @@
+uniform shader ambient;
+uniform float2 surfaceSize;
+uniform float2 sceneOrigin;
+uniform float density;
+uniform float4 tint;
+uniform float2 interaction;
+
+half4 main(float2 point) {
+    float2 halfSize = surfaceSize * 0.5;
+    float radius = min(halfSize.x, halfSize.y);
+    float2 center = point - halfSize;
+    float2 edge = abs(center) - halfSize + radius;
+    float depth = radius - length(max(edge, float2(0.0))) - min(max(edge.x, edge.y), 0.0);
+    float2 direction = center / halfSize;
+    float2 normal = direction / max(length(direction), 0.001);
+    float lens = 1.0 - smoothstep(0.0, 10.0 * density, depth);
+    float2 sampleAt = point + sceneOrigin - normal * lens * (19.0 + 7.0 * interaction.y) * density;
+    float blur = (3.0 + 2.5 * (1.0 - lens)) * density;
+
+    half3 light = 0.36 * ambient.eval(sampleAt).rgb;
+    light += 0.16 * ambient.eval(sampleAt + float2(blur, 0.0)).rgb;
+    light += 0.16 * ambient.eval(sampleAt - float2(blur, 0.0)).rgb;
+    light += 0.16 * ambient.eval(sampleAt + float2(0.0, blur)).rgb;
+    light += 0.16 * ambient.eval(sampleAt - float2(0.0, blur)).rgb;
+
+    float bevel = 1.0 - smoothstep(0.0, 4.0 * density, depth);
+    float border = 1.0 - smoothstep(0.0, 1.35 * density, depth);
+    float upper = clamp(dot(normal, float2(-0.38, -0.93)), 0.0, 1.0);
+    float lower = clamp(dot(normal, float2(0.51, 0.86)), 0.0, 1.0);
+    float topGlow = 1.0 - smoothstep(0.0, surfaceSize.y, point.y);
+    half3 glass = mix(light * 1.07, half3(tint.rgb), half(tint.a));
+    glass += half3(0.85, 0.92, 1.0) * half(
+        0.022 * topGlow + bevel * (0.14 * upper + 0.046 * lower)
+        + border * (0.068 + 0.22 * upper + 0.07 * lower) + 0.042 * interaction.y);
+    glass = mix(half3(0.11, 0.15, 0.225), glass, half(interaction.x));
+    return half4(clamp(glass, half3(0.0), half3(1.0)), 1.0);
+}

@@ -1,0 +1,20 @@
+plugins {
+    id 'com.android.library'
+}
+
+android {
+    namespace 'com.hoho.android.usbserial'
+    compileSdk 36
+
+    defaultConfig {
+        minSdk 26
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+}
+
+dependencies {
+    compileOnly 'androidx.annotation:annotation-jvm:1.9.1'
+}
