@@ -28,7 +28,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import java.math.BigDecimal;
+import android.os.SystemClock;
+import android.widget.ProgressBar;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
@@ -50,10 +51,19 @@ public final class MainActivity extends Activity {
 
     private TextView portLine, status, indicator, reported, setpoint, freshness, feedback;
     private Button connectButton, startButton, stopButton, flowButton, moreButton;
+    private Button programButton;
+    private LinearLayout programPanel;
+    private TextView stepTitle, countdown, nextStep;
+    private ProgressBar progressBar;
+    private PumpProgram pendingReview;
+    private AutomationStore.Rule pendingRule;
+    private AutomationScreen automation;
+    private final Runnable clockTick = this::renderProgress;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         connection = (PumpConnection) getLastNonConfigurationInstance();
+        if (connection == null) connection = PumpConnection.running;
         if (connection == null) {
             connection = new PumpConnection(this, getPreferences(MODE_PRIVATE).getInt("stopBits", 2));
         }
@@ -69,6 +79,7 @@ public final class MainActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         connection.setVisible(true);
+        render();
     }
 
     @Override protected void onResume() {
@@ -79,11 +90,13 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onStop() {
+        countdown.removeCallbacks(clockTick);
         if (!isChangingConfigurations()) connection.setVisible(false);
         super.onStop();
     }
 
     @Override protected void onDestroy() {
+        if (automation != null) automation.close();
         connection.clearObserver(redraw);
         if (!isChangingConfigurations()) connection.close();
         super.onDestroy();
@@ -201,6 +214,20 @@ public final class MainActivity extends Activity {
         addPair(actions, startButton, stopButton, 54);
         flowButton = glassButton(getString(R.string.set_flow), GlassAppearance.Tone.NEUTRAL, TEXT, this::flowDialog);
         addWithTop(controls, flowButton, 10);
+        programButton = glassButton(getString(R.string.program_open), GlassAppearance.Tone.NEUTRAL, MINT, this::editProgram);
+        addWithTop(controls, programButton, 10);
+        programPanel = card(controls, 10);
+        stepTitle = text("", 14, MINT, true);
+        programPanel.addView(stepTitle);
+        countdown = text("", 22, TEXT, true);
+        countdown.setFontFeatureSettings("tnum");
+        addWithTop(programPanel, countdown, 5);
+        progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progressBar.setProgressTintList(ColorStateList.valueOf(MINT));
+        progressBar.setMax(1000);
+        addWithTop(programPanel, progressBar, 7);
+        nextStep = text("", 13, MUTED, false);
+        addWithTop(programPanel, nextStep, 5);
         feedback = text("", 13, MUTED, false);
         feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         addWithTop(controls, feedback, 9);
@@ -238,6 +265,8 @@ public final class MainActivity extends Activity {
         boolean connected = connection.connected;
         boolean opening = connection.opening;
         boolean busy = connection.busy;
+        boolean program = connection.program != null;
+        boolean changing = busy && (!program || connection.progress.phase() != ProgramRunner.Phase.RUNNING);
         int keepOn = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
         if (connected != ((getWindow().getAttributes().flags & keepOn) != 0)) {
             getWindow().setFlags(connected ? keepOn : 0, keepOn);
@@ -250,9 +279,9 @@ public final class MainActivity extends Activity {
         indicator.setTextColor(mode == Mode.RUNNING ? MINT : mode == Mode.FAULT ? RED
                 : mode == Mode.STOPPING || (connected && mode == null) ? AMBER : MUTED);
         status.setText(opening ? getString(R.string.connecting) : !connected ? getString(R.string.disconnected)
-                : busy ? getString(R.string.awaiting_confirmation) : mode != null ? mode.label.in(useEnglish)
+                : changing ? getString(R.string.awaiting_confirmation) : mode != null ? mode.label.in(useEnglish)
                 : getString(reading.statusIssue == null ? R.string.awaiting_status : R.string.unknown_status));
-        reported.setText(flowText(current == null || busy ? -1 : current.flow));
+        reported.setText(flowText(current == null || changing ? -1 : current.flow));
         setpoint.setText(flowText(config == null ? -1 : config.flow));
         freshness.setText(current == null ? (connected ? getString(R.string.querying_status)
                 : "USB RS-232C · 9600 8N" + connection.stopBits)
@@ -264,6 +293,15 @@ public final class MainActivity extends Activity {
         stopButton.setEnabled(connected && !connection.stopping && (busy || !stopped));
         flowButton.setEnabled(connected && stopped && !busy);
         moreButton.setEnabled(connected && !busy);
+        stopButton.setText(program ? R.string.program_stop : R.string.stop);
+        startButton.setVisibility(program ? View.GONE : View.VISIBLE);
+        programButton.setVisibility(program ? View.GONE : View.VISIBLE);
+        if (automation != null) automation.updateStatus();
+        programButton.setEnabled(!busy && !opening && (!connected || stopped ||
+                (mode == Mode.RUNNING && config != null && validFlow(config.flow))));
+        flowButton.setVisibility(program ? View.GONE : View.VISIBLE);
+        programPanel.setVisibility(program ? View.VISIBLE : View.GONE);
+        renderProgress();
 
         String notice = connection.notice == null ? null : connection.notice.in(useEnglish);
         boolean noticeError = connection.noticeError;
@@ -286,6 +324,92 @@ public final class MainActivity extends Activity {
         feedback.setVisibility(message == null ? View.GONE : View.VISIBLE);
         feedback.setTextColor(problem ? RED : MUTED);
         if (message != null && !message.contentEquals(feedback.getText())) feedback.setText(message);
+    }
+
+    private void renderProgress() {
+        countdown.removeCallbacks(clockTick);
+        PumpProgram plan = connection.program;
+        if (plan == null) return;
+        ProgramRunner.Progress progress = connection.progress;
+        int index = progress.index();
+        PumpProgram.Step step = plan.steps().get(index);
+        stepTitle.setText(getString(R.string.program_step, index + 1, plan.steps().size(), flowText(step.flow())));
+        boolean timing = !connection.stopping && progress.phase() == ProgramRunner.Phase.RUNNING;
+        progressBar.setVisibility(timing ? View.VISIBLE : View.GONE);
+        nextStep.setVisibility(connection.stopping ? View.GONE : View.VISIBLE);
+        if (index + 1 == plan.steps().size()) nextStep.setText(R.string.program_final);
+        else {
+            PumpProgram.Step next = plan.steps().get(index + 1);
+            nextStep.setText(getString(R.string.program_next, flowText(next.flow()), PumpProgram.duration(next.seconds())));
+        }
+        if (!timing) {
+            countdown.setText(connection.stopping ? R.string.program_cancel :
+                    progress.phase() == ProgramRunner.Phase.STOPPING ? R.string.program_stopping : R.string.program_preparing);
+            return;
+        }
+        long left = Math.max(0, progress.deadline() - SystemClock.elapsedRealtime());
+        countdown.setText(getString(R.string.program_time, PumpProgram.duration((left + 999) / 1000)));
+        progressBar.setProgress(1000 - (int)(left / step.seconds()));
+        if (left > 0 && countdown.isShown() && getWindow().getDecorView().getWindowVisibility() == View.VISIBLE)
+            countdown.postDelayed(clockTick, (left - 1) % 1000 + 1);
+    }
+
+    private void editProgram() {
+        openAutomations(null);
+    }
+
+    private void openAutomations(AutomationStore.Rule edit) {
+        if (automation != null) automation.close();
+        automation = new AutomationScreen(this, connection, this::prepareReview);
+        automation.open(edit);
+    }
+
+    private void prepareReview(AutomationStore.Rule rule) {
+        if (!connection.canRun(rule.attach())) return;
+        PumpProgram plan = rule.plan();
+        if (rule.attach()) {
+            int flow = connection.reading.settings.flow;
+            var steps = new java.util.ArrayList<>(plan.steps());
+            steps.set(0, new PumpProgram.Step(flow, steps.get(0).seconds()));
+            plan = new PumpProgram(steps);
+        }
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                && !getPreferences(MODE_PRIVATE).getBoolean("askedNotifications", false)) {
+            pendingReview = plan;
+            pendingRule = rule;
+            getPreferences(MODE_PRIVATE).edit().putBoolean("askedNotifications", true).apply();
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 41);
+        } else reviewProgram(plan, rule);
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == 41 && pendingReview != null) {
+            PumpProgram plan = pendingReview;
+            pendingReview = null;
+            reviewProgram(plan, pendingRule);
+            pendingRule = null;
+        }
+    }
+
+    private void reviewProgram(PumpProgram plan, AutomationStore.Rule rule) {
+        boolean attach = rule.attach();
+        StringBuilder body = new StringBuilder(rule.name()).append("\n\n");
+        if (attach) body.append(getString(R.string.program_attach_hint)).append("\n\n");
+        for (int i = 0; i < plan.steps().size(); i++) {
+            PumpProgram.Step step = plan.steps().get(i);
+            body.append(i + 1).append("    ").append(flowText(step.flow())).append(" mL/min    ")
+                    .append(PumpProgram.duration(step.seconds())).append('\n');
+        }
+        body.append('\n').append(getString(R.string.program_summary, PumpProgram.duration(plan.totalSeconds())))
+                .append("\n\n").append(getString(R.string.program_safety));
+        if (!getSystemService(android.app.NotificationManager.class).areNotificationsEnabled())
+            body.append("\n\n").append(getString(R.string.program_no_notify));
+        new AlertDialog.Builder(this).setTitle(R.string.program_review).setMessage(body)
+                .setNegativeButton(R.string.cancel, null)
+                .setNeutralButton(R.string.program_edit, (d, w) -> openAutomations(rule))
+                .setPositiveButton(attach ? R.string.program_arm : R.string.program_start,
+                        (d, w) -> connection.launch(plan, attach)).show();
     }
 
     private void connectionDialog() {
@@ -366,11 +490,8 @@ public final class MainActivity extends Activity {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             int flow;
             try {
-                String value = input.getText().toString().trim().replace(',', '.');
-                if (!value.matches("(?:[0-9]+(?:\\.[0-9]{0,3})?|\\.[0-9]{1,3})")) throw new NumberFormatException();
-                flow = new BigDecimal(value).movePointRight(3).intValueExact();
-                if (!validFlow(flow)) throw new ArithmeticException();
-            } catch (NumberFormatException | ArithmeticException e) {
+                flow = PumpProgram.parseFlow(input.getText().toString());
+            } catch (IllegalArgumentException e) {
                 input.setError(getString(R.string.flow_validation));
                 return;
             }

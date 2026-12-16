@@ -1,0 +1,21 @@
+<resources>
+    <string name="program_launcher">FLOM 编程泵控</string>
+    <string name="program_title">定时与分段</string>
+    <string name="program_edit">编辑程序</string>
+    <string name="program_review">确认运行程序</string>
+    <string name="program_start">开始程序</string>
+    <string name="program_stop">停止并取消程序</string>
+    <string name="program_step">第 %1$d/%2$d 段 · %3$s mL/min</string>
+    <string name="program_preparing">核对状态与流量</string>
+    <string name="program_stopping">正在确认停泵</string>
+    <string name="program_cancel">已取消后续步骤，正在确认泵状态</string>
+    <string name="program_time">本段剩余 %1$s</string>
+    <string name="program_final">本段结束后停泵</string>
+    <string name="program_next">下一段 %1$s mL/min · %2$s</string>
+    <string name="program_summary">共 %1$s · 最后自动停泵</string>
+    <string name="program_safety">确认已排气、出口通畅，压力保护就绪。\n计时从泵回报运行开始。切换流量时会先停泵再启动，切换时间另计。\n\n请保持 USB 连接并现场看护。断线、系统终止应用或设备拒绝指令时，泵可能继续运行。</string>
+    <string name="program_no_notify">通知已关闭，请在应用内查看进度和停泵。</string>
+    <string name="program_arm">开始计时</string>
+    <string name="program_attach_hint">泵正在运行。首段沿用当前设定流量，确认后开始倒计时，不计入已运行的时间。</string>
+    <string name="program_open">自动化</string>
+</resources>

@@ -9,11 +9,14 @@ import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import static lab.flom.control.FlomProtocol.Reply;
@@ -21,6 +24,17 @@ import static lab.flom.control.PumpText.*;
 
 /** Owns the USB handle and the serial worker across Activity recreation. */
 final class PumpConnection {
+    // Only the current program has process lifetime. Never recreate it from disk.
+    static PumpConnection running;
+    private static final String INTERRUPTED = "pendingStopVerification";
+    private static final PumpText LOST = msg("程序中断，未确认停泵。请立即检查泵面板。",
+            "Program interrupted. Stop unconfirmed. Check the pump immediately.");
+    private CountDownLatch cancellation;
+    private ProgramService service;
+    private boolean disposed;
+    private boolean attachToRun;
+    PumpProgram program;
+    ProgramRunner.Progress progress;
     private static final String USB_PERMISSION = "lab.flom.control.USB_PERMISSION";
     private static final PumpText DETACHED = msg("USB 已拔出，泵状态未知", "USB disconnected. Pump status unknown.");
     private final Context app;
@@ -85,6 +99,10 @@ final class PumpConnection {
         usb = app.getSystemService(UsbManager.class);
         log = new CommandLog(app.getFilesDir());
         this.stopBits = stopBits;
+        if (app.getSharedPreferences("automation", 0).getBoolean(INTERRUPTED, false)) {
+            notice = LOST;
+            noticeError = true;
+        }
         IntentFilter filter = new IntentFilter(USB_PERMISSION);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         app.registerReceiver(usbEvents, filter, Context.RECEIVER_NOT_EXPORTED);
@@ -121,6 +139,8 @@ final class PumpConnection {
     boolean hasUsbDevice() { return !usb.getDeviceList().isEmpty(); }
 
     void close() {
+        if (disposed || program != null || observer != null) return;
+        disposed = true;
         generation++;
         setVisible(false);
         clearPermission();
@@ -193,6 +213,9 @@ final class PumpConnection {
     }
 
     void disconnect(PumpText message, boolean failed) {
+        if (program != null && !failed) return;
+        boolean interrupted = program != null;
+        if (interrupted) cancellation.countDown();
         generation++;
         clearPermission();
         ui.removeCallbacks(pollTask);
@@ -200,12 +223,14 @@ final class PumpConnection {
         reading = new Reading(null);
         connected = opening = polling = busy = stopping = refreshPending = false;
         pendingOperation = null;
-        notice = message;
+        notice = interrupted ? LOST : message;
         noticeError = failed;
+        PumpText report = notice;
         worker.execute(() -> {
             closeSession();
-            log.add(message.in(englishLog));
+            log.add(report.in(englishLog));
         });
+        if (interrupted) releaseProgram();
         publish();
     }
 
@@ -240,6 +265,10 @@ final class PumpConnection {
                 polling = false;
                 if (!busy) {
                     reading = result;
+                    if (reading.status != null && reading.status.mode == FlomProtocol.Mode.STOPPED) {
+                        var preferences = app.getSharedPreferences("automation", 0);
+                        if (preferences.contains(INTERRUPTED)) preferences.edit().remove(INTERRUPTED).apply();
+                    }
                     publish();
                     schedulePoll();
                 }
@@ -257,6 +286,10 @@ final class PumpConnection {
     }
 
     void act(PumpText label, boolean stop, Operation operation) {
+        if (program != null) {
+            if (stop) cancelProgram();
+            return;
+        }
         if (!connected || !visible || (busy && (!stop || stopping))) return;
         busy = true;
         stopping = stop;
@@ -296,6 +329,120 @@ final class PumpConnection {
                 schedulePoll();
             });
         });
+    }
+
+    boolean canRun(boolean attach) {
+        return !disposed && connected && visible && !busy && running == null && reading.status != null
+                && reading.status.mode == (attach ? FlomProtocol.Mode.RUNNING : FlomProtocol.Mode.STOPPED)
+                && reading.settings != null && (!attach || FlomProtocol.validFlow(reading.settings.flow));
+    }
+
+    void launch(PumpProgram plan, boolean attach) {
+        if (!canRun(attach) || !usb.hasPermission(activePort.device)
+                || (attach && plan.steps().get(0).flow() != reading.settings.flow)) {
+            notice = msg("连接、状态或流量有变化，程序未执行。请检查泵面板。",
+                    "Connection, state or setpoint changed. Program not run. Check the pump.");
+            noticeError = true;
+            publish();
+            return;
+        }
+        running = this;
+        attachToRun = attach;
+        program = plan;
+        progress = new ProgramRunner.Progress(0, ProgramRunner.Phase.PREPARING, 0);
+        cancellation = new CountDownLatch(1);
+        busy = true;
+        operationVersion++;
+        notice = null;
+        ui.removeCallbacks(pollTask);
+        publish();
+        try {
+            app.startForegroundService(new Intent(app, ProgramService.class));
+        } catch (RuntimeException e) {
+            serviceFailed(e);
+        }
+    }
+
+    void serviceFailed(RuntimeException error) {
+        if (program == null) return;
+        if (service != null) {
+            cancelProgram();
+            return;
+        }
+        finishProgram(msg("无法启动计时服务，程序未执行", "Could not start timer service. Program not run.")
+                .withWarning(failure(error)), reading);
+    }
+
+    void cancelProgram() {
+        if (program == null) return;
+        stopping = true;
+        cancellation.countDown();
+        publish();
+    }
+
+    void begin(ProgramService owner) {
+        if (service != null || program == null) return;
+        service = owner;
+        int id = generation;
+        CountDownLatch signal = cancellation;
+        PumpProgram plan = program;
+        boolean attach = attachToRun;
+        worker.execute(() -> {
+            if (id != generation || session == null) return;
+            var preferences = app.getSharedPreferences("automation", 0);
+            PumpText outcome;
+            if (!preferences.edit().putBoolean(INTERRUPTED, true).commit()) {
+                outcome = new PumpText("无法保存中断标记，程序未执行", "Could not save recovery flag. Program not run.", true);
+            } else {
+                log.add("Program  " + plan.encode() + " [µL/min:s]");
+                ProgramRunner engine = new ProgramRunner(session, SystemClock::elapsedRealtime, millis -> {
+                    try {
+                        signal.await(millis, TimeUnit.MILLISECONDS);
+                    } catch (InterruptedException e) {
+                        signal.countDown();
+                    }
+                }, state -> {
+                    Reading snapshot = new Reading(session);
+                    ui.post(() -> {
+                        if (id != generation || signal != cancellation) return;
+                        if (state.index() != progress.index() || state.phase() != progress.phase()) {
+                            owner.update(state, plan);
+                        }
+                        reading = snapshot;
+                        progress = state;
+                        publish();
+                    });
+                });
+                outcome = engine.run(plan, () -> id == generation, () -> signal.getCount() == 0, attach);
+                if (id == generation && session.status != null && session.status.mode == FlomProtocol.Mode.STOPPED)
+                    preferences.edit().remove(INTERRUPTED).apply();
+            }
+            log.add(outcome.in(englishLog));
+            Reading snapshot = new Reading(session);
+            ui.post(() -> {
+                if (id == generation && signal == cancellation) finishProgram(outcome, snapshot);
+            });
+        });
+    }
+
+    private void finishProgram(PumpText result, Reading snapshot) {
+        busy = stopping = false;
+        notice = result;
+        noticeError = result.warning();
+        reading = snapshot;
+        releaseProgram();
+        publish();
+        schedulePoll();
+    }
+
+    private void releaseProgram() {
+        running = null;
+        program = null;
+        progress = null;
+        cancellation = null;
+        if (service != null) service.finish(notice.in(englishLog), noticeError);
+        service = null;
+        if (observer == null && !visible) close();
     }
 
     private void publish() {

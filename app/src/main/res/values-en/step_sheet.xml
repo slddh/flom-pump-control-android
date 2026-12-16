@@ -1,0 +1,21 @@
+<resources>
+    <string name="ss_title_add">Add action</string>
+    <string name="ss_title_edit">Edit action</string>
+    <string name="ss_flow">Flow (mL/min)</string>
+    <string name="ss_keep_current">Keep current flow</string>
+    <string name="ss_duration">Run time</string>
+    <string name="ss_hours">h</string>
+    <string name="ss_minutes">min</string>
+    <string name="ss_seconds">sec</string>
+    <string name="ss_range_hours">0–99 hours</string>
+    <string name="ss_range_minutes">0–59 minutes</string>
+    <string name="ss_range_seconds">0–59 seconds</string>
+    <string name="ss_flow_error">Enter 0.010 to 2.000 mL/min, with up to three decimal places.</string>
+    <string name="ss_hour_error">Hours must be an integer from 0 to 99.</string>
+    <string name="ss_minute_error">Minutes must be an integer from 0 to 59.</string>
+    <string name="ss_second_error">Seconds must be an integer from 0 to 59.</string>
+    <string name="ss_total_error">Total time must be 1 second to 99:59:59.</string>
+    <string name="ss_cancel">Cancel</string>
+    <string name="ss_add">Add</string>
+    <string name="ss_done">Done</string>
+</resources>

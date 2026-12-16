@@ -1,0 +1,21 @@
+<resources>
+    <string name="program_launcher">FLOM Programs</string>
+    <string name="program_title">Pump program</string>
+    <string name="program_edit">Edit program</string>
+    <string name="program_review">Review program</string>
+    <string name="program_start">Run program</string>
+    <string name="program_stop">Stop &amp; cancel</string>
+    <string name="program_step">Step %1$d/%2$d · %3$s mL/min</string>
+    <string name="program_preparing">Checking status and flow</string>
+    <string name="program_stopping">Verifying stop</string>
+    <string name="program_cancel">Remaining steps cancelled. Checking pump status.</string>
+    <string name="program_time">Step remaining  %1$s</string>
+    <string name="program_final">Stops after this step</string>
+    <string name="program_next">Next  %1$s mL/min · %2$s</string>
+    <string name="program_summary">%1$s total · Automatic final stop</string>
+    <string name="program_safety">Check priming, an open outlet and pressure protection.\nTiming starts at running readback. Flow changes stop and restart the pump. Transition time is extra.\n\nKeep USB connected and supervise the pump. USB loss, app termination or rejected commands can leave it running.</string>
+    <string name="program_no_notify">Notifications are off. Monitor and stop the pump in the app.</string>
+    <string name="program_arm">Start timer</string>
+    <string name="program_attach_hint">The pump is running. Step 1 keeps the setpoint. Timing starts after confirmation and excludes time already elapsed.</string>
+    <string name="program_open">Automations</string>
+</resources>

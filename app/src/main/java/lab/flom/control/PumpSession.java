@@ -149,6 +149,10 @@ final class PumpSession implements Closeable {
     }
 
     PumpText start(int displayedFlow, BooleanSupplier allowed) throws IOException {
+        return start(displayedFlow, allowed, false);
+    }
+
+    PumpText start(int displayedFlow, BooleanSupplier allowed, boolean strict) throws IOException {
         requireAllowed(allowed);
         requireStopped();
         requireAllowed(allowed);
@@ -161,16 +165,20 @@ final class PumpSession implements Closeable {
         requireStopped();
         PumpText warning = write(START, allowed);
         status = null;
-        return confirmMode(Mode.RUNNING, warning, allowed);
+        return confirmMode(Mode.RUNNING, warning, allowed, strict);
     }
 
     PumpText stop(BooleanSupplier allowed) throws IOException {
-        PumpText warning = write(STOP, allowed);
-        status = null;
-        return confirmMode(Mode.STOPPED, warning, allowed);
+        return stop(allowed, false);
     }
 
-    private PumpText confirmMode(Mode expected, PumpText warning, BooleanSupplier allowed) throws IOException {
+    PumpText stop(BooleanSupplier allowed, boolean strict) throws IOException {
+        PumpText warning = write(STOP, allowed);
+        status = null;
+        return confirmMode(Mode.STOPPED, warning, allowed, strict);
+    }
+
+    private PumpText confirmMode(Mode expected, PumpText warning, BooleanSupplier allowed, boolean strict) throws IOException {
         PumpText last = raw("");
         for (int attempt = 0; attempt < 3; attempt++) {
             requireAllowed(allowed);
@@ -183,6 +191,8 @@ final class PumpSession implements Closeable {
                 if (current.mode == Mode.FAULT) break;
             } catch (IOException e) {
                 last = failure(e);
+                // A program must never advance past an interrupted readback.
+                if (strict) break;
             }
             if (attempt < 2) pause();
         }
@@ -269,7 +279,7 @@ final class PumpSession implements Closeable {
             throw new Problem(msg("待泵停止后再清除故障", "Wait for the pump to stop before clearing the fault"));
         }
         PumpText warning = write("P1,R,2", allowed);
-        return confirmMode(Mode.STOPPED, warning, allowed);
+        return confirmMode(Mode.STOPPED, warning, allowed, false);
     }
 
     @Override public void close() throws IOException { serial.close(); }

@@ -1,21 +1,49 @@
-# FLOM SP-21-12S 安卓泵控
+# FLOM 编程泵控 · SP-21-12S
 
-[English](README.en.md) · [下载 APK](https://github.com/slddh/flom-pump-control-android/releases/latest) · [MIT 许可证](LICENSE)
+[English](README.en.md) · **[下载 Android APK · v1.5.0](https://github.com/slddh/flom-pump-control-android/releases/download/v1.5.0/FLOM-Pump-Program-1.5.0.apk)** · [版本说明与校验文件](https://github.com/slddh/flom-pump-control-android/releases/tag/v1.5.0) · [MIT 许可证](LICENSE)
 
-主屏显示泵的运行状态、泵回报流量和设定流量，提供启动、停止和设定流量。连接详情、设备功能和命令日志可单独打开。
+用安卓手机或平板，通过 USB 转 RS-232C 控制 FLOM SP-21-12S 泵。主页可以启停泵、设置流量，同时查看运行状态、泵回报流量和设定流量。需要定时停泵或分段调速时，可把常用流程保存为多条自动化规则。
 
-小米平板 7 Ultra 和小米 17 Pro Max 使用同一个 APK。平板竖屏和窄窗口采用居中单栏，宽横屏将监控与运行控制并排显示。1.3.0 将 USB 会话与界面分开管理，保留全屏、分屏和语言切换时的连接。分屏中应用可见时继续轮询，实际拔出 USB 时状态显示为未知。
+> [!WARNING]
+> **请现场看护。** 倒计时由安卓设备执行。USB 断线、应用进程被终止或泵拒绝指令时，泵可能继续运行。若屏幕未确认停泵，请立即检查泵面板。重连或重开应用不会自动续跑。
 
-点主页右上角 **EN** 切换为英文，或点 **中文** 切回中文。选择会保存，状态、菜单、确认与故障提示会随界面切换。历史日志保留写入时的文本及原始 TX/RX。
+## 安装与升级
 
-1.2.0 在连接和泵控按钮上用安卓着色器模拟背景折射、柔化和边缘高光。状态与流量留在实色面板，启动与停止仍有独立的颜色和文本。系统提高对比度时（Android 14 及以上），应用使用实色按钮与清晰描边。 [Apple 材质设计指南](https://developer.apple.com/design/human-interface-guidelines/materials) · [Android RuntimeShader](https://developer.android.com/reference/android/graphics/RuntimeShader)
+需要 Android 13 或以上、USB Host 支持和兼容的 USB 转 RS-232C 转接器。手机、平板使用同一个 APK。点击主页右上角 **EN** 或 **中文** 即可切换语言。
+
+| 已安装的版本 | 安装 v1.5.0 后 |
+| --- | --- |
+| 首次安装 | 打开 **FLOM 编程泵控**，可以先离线创建规则。 |
+| v1.4.0 编程版 | 可直接覆盖安装。首次打开自动化页面时，应用会一次性导入原先保存的分段程序和运行计时。 |
+| v1.3.0 旧版 | 两个应用可以并存。旧版数据独立保留，请先断开旧版的 USB 连接，避免同时占用串口。 |
+
+## 定时停泵与分段调速
+
+<p>
+  <img src="docs/images/create-zh.png" width="246" alt="创建自动化，添加触发条件和执行动作">
+  <img src="docs/images/steps-zh.png" width="246" alt="先以 0.500 mL/min 运行 5 分钟，再以 1.000 mL/min 运行 10 分钟，最后停泵">
+</p>
+
+*安卓模拟环境中的手机界面 · [查看平板横屏预览](docs/images/tablet-en.png)*
+
+1. 进入 **自动化 → 创建自动化**，在 **当以下情况发生** 中选择条件。泵已停止时选 **手动确认启动**。泵正在运行时选 **泵已在运行**，首段沿用当前设定流量，从确认后开始计时。
+2. 在 **就执行** 中点 **添加执行动作**。只设一段即可定时停泵。继续添加动作就能分段调速。点动作修改，用 **•••** 调整顺序或删除。运行计时的首段固定，末尾固定停泵。
+3. 点 **创建**，输入名称并保存。保存不会向泵发送指令。连接后，在 **我的自动化** 中点 **查看并运行**，逐项核对后确认。每次执行都需要手动确认。
+4. 主页显示当前段、剩余时间和下一段。点 **停止并取消程序** 可取消后续动作并请求停泵。允许通知后也能从通知栏停止。
+
+图中的两段共计 15 分钟，换速耗时另计。相邻两段流量相同时连续运行。切换流量时，应用先停泵并通过 `Q2` 确认，再按需写入 `S3`、用 `Q3` 核对设定值，最后重新启动并确认运行。结束后保留末段设定流量。
+
+- 每条规则最多 20 段，每段 1 秒至 99 小时 59 分 59 秒。流量范围为 0.010–2.000 mL/min。实际流量步进由泵固件决定。
+- 计时使用安卓单调时钟。串口通信和泵响应会产生延迟，不能据此保证精确送液量。
+- 自动化期间使用前台服务和 CPU 唤醒锁。故障、异常停止、通信失败或设定不符会中止后续步骤。若泵可能仍在运行且通信可用，应用会尝试停泵。未确认的停泵指令不会自动重复写入。
+- 规则保存在本机。应用不监听面板启动事件，不会按日历自行启动，也不依赖米家服务。
 
 ## 连接与使用
 
 1. 用 USB-C OTG 接入受支持的 USB 转 RS-232C 转接器，再通过原有交叉串口线连接泵。如果转接线本身已经交叉，沿用已工作的线序即可。
-2. 打开 **FLOM 泵控**，点 **连接 USB**，选择转接器端口并授予 USB 权限。默认使用原 Windows 实机配置 **9600 8N2、无流控、ASCII、CRLF**。手册允许 1 位停止位，可在串口设置切换。
+2. 打开 **FLOM 编程泵控**，点 **连接 USB**，选择转接器端口并授予 USB 权限。默认使用原 Windows 实机配置 **9600 8N2、无流控、ASCII、CRLF**。手册允许 1 位停止位，可在串口设置切换。
 3. 等待 `Q2` 和 `Q3` 回读。停止状态下可以设置流量。启动前，应用会重新读取泵状态及设定流量，并与确认对话框中的数值核对。运行中、停止中和状态未知时可发送停止。
-4. 应用在前台每次 `Q2` 查询结束后间隔约 1 秒刷新，约每 10 秒额外更新 `Q3`。偏离预期的回包、设备错误码和通信超时会显示在主屏。锁屏、离开应用或拔掉 USB 只影响监控和通信，泵由设备自身控制。
+4. 手动模式在前台每次 `Q2` 查询结束后间隔约 1 秒刷新，约每 10 秒额外更新 `Q3`。偏离预期的回包、设备错误码和通信超时会显示在主屏。手动模式下锁屏、离开应用或拔掉 USB 不会自动停泵。
 
 泵回报流量来自 `Q2`，用于观察设备报告的运行值。判断液体是否实际从出口流出，需观察液路或使用独立流量计。流量输入限制为 0.010–2.000 mL/min，以整数 µL/min 编码，具体步进由设备固件决定，写入后以 `Q3` 验证。用户发出停止时，应用优先安排下一条未发送的写入为停止指令。已在处理的串口请求会先返回或超时。
 
@@ -46,18 +74,24 @@ SP-21-12S 无压力传感器，面板不提供实时压力与 `S6` 压力限值�
 使用 JDK 17、Android SDK Platform 36、Gradle Wrapper 8.13 和 AGP 8.13.2。在 Windows 下，将工程复制到英文路径后运行以下命令，或从该路径用 Android Studio 打开工程。
 
 ```powershell
-.\gradlew.bat :app:assembleDebug
+.\gradlew.bat -PsideBySide :app:assembleDebug
+.\gradlew.bat -PsideBySide :app:assembleRelease :app:lintRelease
+# 可选的 Robolectric 界面和后台取消测试
+.\gradlew.bat -PsideBySide -PuiChecks :app:testDebugUnitTest
 ```
 
-输出位于工程内 `app/build/outputs/apk/debug/app-debug.apk`。该版本最低支持 Android 13（API 33），目标 Android 16（API 36）。USB 串口驱动源自 v3.9.0，MIT 许可证随源代码保留。 [usb-serial-for-android v3.9.0](https://github.com/mik3y/usb-serial-for-android/tree/v3.9.0)
+发布版使用 `-PsideBySide` 构建，包名为 `lab.flom.control.program`。省略此参数会使用旧包名 `lab.flom.control`。自行签名的安装包无法覆盖签名不同的已安装版本。
+
+调试版输出位于工程内 `app/build/outputs/apk/debug/app-debug.apk`。该版本最低支持 Android 13（API 33），目标 Android 16（API 36）。USB 串口驱动源自 v3.9.0，MIT 许可证随源代码保留。 [usb-serial-for-android v3.9.0](https://github.com/mik3y/usb-serial-for-android/tree/v3.9.0)
 
 不接泵也可运行协议回归检查。使用 JDK 17，从工程目录执行。
 
 ```powershell
 New-Item -ItemType Directory -Force build/protocol-check | Out-Null
 $src = 'app/src/main/java/lab/flom/control'
-javac -encoding UTF-8 -d build/protocol-check "$src/FlomProtocol.java" "$src/PumpSession.java" "$src/PumpText.java" tests/ProtocolCheck.java
+javac -encoding UTF-8 -d build/protocol-check "$src/FlomProtocol.java" "$src/PumpSession.java" "$src/PumpText.java" "$src/PumpProgram.java" "$src/ProgramRunner.java" tests/ProtocolCheck.java tests/ProgramCheck.java
 java -cp build/protocol-check lab.flom.control.ProtocolCheck
+java -cp build/protocol-check lab.flom.control.ProgramCheck
 ```
 
-已通过 Gradle 构建、APK 签名校验、Android Lint 和 JVM 协议回归检查。测试覆盖分包与粘包、串口回包解析、启停确认、设定值不符、`E,35`、超时及维护流程。已有小米平板 7 Ultra 基本功能的实机反馈，1.3.0 的分屏连续性仍待实机复测。 [第三方许可证与来源](THIRD_PARTY_NOTICES.md)
+Release 构建产物需自行签名。模拟串口检查覆盖分包与粘包、启停、回读、超时、分段调速、取消和异常中止。Robolectric 在 Android 13 模拟环境中检查手机和平板编辑界面及后台取消。v1.5.0 尚未在小米手机、平板和实际泵上验证。 [第三方许可证与来源](THIRD_PARTY_NOTICES.md)

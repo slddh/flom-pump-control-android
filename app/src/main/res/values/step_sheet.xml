@@ -1,0 +1,21 @@
+<resources>
+    <string name="ss_title_add">添加动作</string>
+    <string name="ss_title_edit">编辑动作</string>
+    <string name="ss_flow">流速 (mL/min)</string>
+    <string name="ss_keep_current">沿用当前流量</string>
+    <string name="ss_duration">运行时长</string>
+    <string name="ss_hours">时</string>
+    <string name="ss_minutes">分</string>
+    <string name="ss_seconds">秒</string>
+    <string name="ss_range_hours">0–99 小时</string>
+    <string name="ss_range_minutes">0–59 分钟</string>
+    <string name="ss_range_seconds">0–59 秒</string>
+    <string name="ss_flow_error">请输入 0.010 至 2.000 mL/min，最多三位小数。</string>
+    <string name="ss_hour_error">小时须为 0 至 99 的整数。</string>
+    <string name="ss_minute_error">分钟须为 0 至 59 的整数。</string>
+    <string name="ss_second_error">秒须为 0 至 59 的整数。</string>
+    <string name="ss_total_error">总时长须为 1 秒至 99:59:59。</string>
+    <string name="ss_cancel">取消</string>
+    <string name="ss_add">添加</string>
+    <string name="ss_done">完成</string>
+</resources>
