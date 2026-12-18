@@ -1,0 +1,14 @@
+Third-party dependency
+=====================
+Artifact: com.fazecast:jSerialComm:2.11.4
+Source: Maven Central (https://repo.maven.apache.org/maven2/com/fazecast/jSerialComm/2.11.4/jSerialComm-2.11.4.jar)
+SHA-256: B5F7EC40D622864B92DC679159CDBAA3030D37884F0AF2DEEF45B56C16BDA7A6
+License metadata in the published POM lists GNU Lesser GPL, Version 3 and Apache Software License, Version 2.0. Copies are in this directory.
+Project: https://github.com/Fazecast/jSerialComm
+
+FlatLaf 3.6.1 | Apache 2.0 | https://github.com/JFormDesigner/FlatLaf
+SHA-256 687BE33E1E3EFACE1681FD194732D16E008126A47B6116B4301E7070C918C4C9
+JNA 5.17.0 | Apache 2.0 option | https://github.com/java-native-access/jna
+SHA-256 B3A9408E7C51E08EF0E3BFCC08F443F6EC0F6191BA8CD7C18D53D2B22E5BDBC0
+Runtime: Microsoft Build of OpenJDK 17.0.10+7, license and notices in runtime/legal.
+Sources: https://github.com/microsoft/openjdk

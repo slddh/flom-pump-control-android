@@ -1,13 +1,36 @@
 # FLOM 编程泵控 · SP-21-12S
 
-[English](README.en.md) · **[下载 Android APK · v1.5.0](https://github.com/slddh/flom-pump-control-android/releases/download/v1.5.0/FLOM-Pump-Program-1.5.0.apk)** · [版本说明与校验文件](https://github.com/slddh/flom-pump-control-android/releases/tag/v1.5.0) · [MIT 许可证](LICENSE)
+[English](README.en.md) · [v1.5.0 发布说明](https://github.com/slddh/flom-pump-control-android/releases/tag/v1.5.0) · [MIT 许可证](LICENSE)
 
-用安卓手机或平板，通过 USB 转 RS-232C 控制 FLOM SP-21-12S 泵。主页可以启停泵、设置流量，同时查看运行状态、泵回报流量和设定流量。需要定时停泵或分段调速时，可把常用流程保存为多条自动化规则。
+通过 USB 转 RS-232C 在电脑、手机或平板上控制 FLOM SP-21-12S 泵。主页可启停泵、设置流量，查看运行状态、泵回报流量和设定值。两个版本都支持定时停泵、最多 20 段变速，以及中英文切换。自动化规则保存在各自设备上。
+
+| 平台 | 下载 v1.5.0 | 源码 | SHA-256 |
+| --- | --- | --- | --- |
+| Windows 10 / 11 x64 | **[便携版 ZIP · 32.4 MiB](https://github.com/slddh/flom-pump-control-android/releases/download/v1.5.0/FLOM-Pump-Windows-x64-1.5.0.zip)** | [Windows 源码包](https://github.com/slddh/flom-pump-control-android/releases/download/v1.5.0/FLOM-Pump-Windows-x64-1.5.0-source.zip) | [校验文件](https://github.com/slddh/flom-pump-control-android/releases/download/v1.5.0/SHA256SUMS-Windows-x64.txt) |
+| Android 13 及以上 | **[手机和平板 APK](https://github.com/slddh/flom-pump-control-android/releases/download/v1.5.0/FLOM-Pump-Program-1.5.0.apk)** | [Android 源码包](https://github.com/slddh/flom-pump-control-android/releases/download/v1.5.0/FLOM-Pump-Program-1.5.0-source.zip) | [校验文件](https://github.com/slddh/flom-pump-control-android/releases/download/v1.5.0/SHA256SUMS.txt) |
 
 > [!WARNING]
-> **请现场看护。** 倒计时由安卓设备执行。USB 断线、应用进程被终止或泵拒绝指令时，泵可能继续运行。若屏幕未确认停泵，请立即检查泵面板。重连或重开应用不会自动续跑。
+> **请现场看护。** 倒计时由连接泵的电脑或安卓设备执行。USB 断线、电脑休眠、程序退出或泵拒绝指令时，泵可能继续运行。如果没有确认停泵，请立即检查泵面板。重连不会自动续跑。
 
-## 安装与升级
+## Windows x64 快速上手
+
+1. **完整解压便携包**，保留 `app` 和 `runtime` 文件夹，双击 `FlomPump.exe`。已包含 Java 运行环境，EXE 未做 Windows 代码签名。
+2. 接入 USB 转 RS-232C 转接器，在设备管理器中确认 COM 号。关闭占用串口的 Tera Term 等程序，点 **刷新**，选择对应端口，点 **连接**。默认使用 `9600 8N2`、无流控。连接时只查询状态和设定值。
+3. 停泵后输入目标值，点 **设置流量** 并核对回读。点 **新建自动化**，选择从停止状态启动或给当前运行追加计时。一段即可定时停泵，继续添加动作可分段调速。保存后点 **查看并运行**，逐段核对再确认。
+4. 相邻同速段连续运行，换速时会短暂停泵并核对新设定。执行期间可点 **停泵并取消**。请保持电脑唤醒，避免合盖。
+
+<img src="docs/images/windows-run-zh.png" width="720" alt="Windows 模拟运行，显示泵回报流量、当前段倒计时和下一段流量">
+
+*上图为模拟数据。* [查看自动化编辑器](docs/images/windows-editor-zh.png) · [Windows 使用说明与源码](flom-windows/)
+
+**从源码构建**　设置 `JAVA_HOME` 指向 x64 JDK 17，在仓库根目录用 PowerShell 7 运行以下命令。脚本会编译并运行模拟测试，输出位于 `flom-windows/dist/`。Windows 版已验证程序启动和模拟串口流程，实泵联机验证仍待完成。
+
+```powershell
+Set-Location flom-windows
+.\build.ps1
+```
+
+## Android 安装与升级
 
 需要 Android 13 或以上、USB Host 支持和兼容的 USB 转 RS-232C 转接器。手机、平板使用同一个 APK。点击主页右上角 **EN** 或 **中文** 即可切换语言。
 
@@ -17,7 +40,7 @@
 | v1.4.0 编程版 | 可直接覆盖安装。首次打开自动化页面时，应用会一次性导入原先保存的分段程序和运行计时。 |
 | v1.3.0 旧版 | 两个应用可以并存。旧版数据独立保留，请先断开旧版的 USB 连接，避免同时占用串口。 |
 
-## 定时停泵与分段调速
+## Android 定时停泵与分段调速
 
 <p>
   <img src="docs/images/create-zh.png" width="246" alt="创建自动化，添加触发条件和执行动作">
@@ -38,7 +61,7 @@
 - 自动化期间使用前台服务和 CPU 唤醒锁。故障、异常停止、通信失败或设定不符会中止后续步骤。若泵可能仍在运行且通信可用，应用会尝试停泵。未确认的停泵指令不会自动重复写入。
 - 规则保存在本机。应用不监听面板启动事件，不会按日历自行启动，也不依赖米家服务。
 
-## 连接与使用
+## Android 连接与使用
 
 1. 用 USB-C OTG 接入受支持的 USB 转 RS-232C 转接器，再通过原有交叉串口线连接泵。如果转接线本身已经交叉，沿用已工作的线序即可。
 2. 打开 **FLOM 编程泵控**，点 **连接 USB**，选择转接器端口并授予 USB 权限。默认使用原 Windows 实机配置 **9600 8N2、无流控、ASCII、CRLF**。手册允许 1 位停止位，可在串口设置切换。
@@ -69,7 +92,7 @@ Tera Term 的 `CommResetSerial` 配置串口，`CommSend` 发送缓冲区数据�
 
 SP-21-12S 无压力传感器，面板不提供实时压力与 `S6` 压力限值设置。`Q2` 和 `Q3` 的压力占位字段保留在原始日志。定量送液、流量校准、输入模式切换、运行时通过 `S3` 改流量、固件实际流量步进和外部信号当前值，均缺少与本机串口行为相符的确认资料。
 
-## 构建与验证
+## Android 构建与验证
 
 使用 JDK 17、Android SDK Platform 36、Gradle Wrapper 8.13 和 AGP 8.13.2。在 Windows 下，将工程复制到英文路径后运行以下命令，或从该路径用 Android Studio 打开工程。
 
@@ -94,4 +117,4 @@ java -cp build/protocol-check lab.flom.control.ProtocolCheck
 java -cp build/protocol-check lab.flom.control.ProgramCheck
 ```
 
-Release 构建产物需自行签名。模拟串口检查覆盖分包与粘包、启停、回读、超时、分段调速、取消和异常中止。Robolectric 在 Android 13 模拟环境中检查手机和平板编辑界面及后台取消。v1.5.0 尚未在小米手机、平板和实际泵上验证。 [第三方许可证与来源](THIRD_PARTY_NOTICES.md)
+Release 构建产物需自行签名。模拟串口检查覆盖分包与粘包、启停、回读、超时、分段调速、取消和异常中止。Robolectric 在 Android 13 模拟环境中检查手机和平板编辑界面及后台取消。v1.5.0 已在小米 13 Ultra 上验证安装，手机和平板与实际泵的联机操作仍待验证。 [第三方许可证与来源](THIRD_PARTY_NOTICES.md)

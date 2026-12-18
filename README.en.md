@@ -1,13 +1,36 @@
-# FLOM Pump Control for Android · SP-21-12S
+# FLOM Pump Control · SP-21-12S
 
-[中文](README.md) · **[Download APK · v1.5.0](https://github.com/slddh/flom-pump-control-android/releases/download/v1.5.0/FLOM-Pump-Program-1.5.0.apk)** · [Release notes and checksums](https://github.com/slddh/flom-pump-control-android/releases/tag/v1.5.0) · [MIT license](LICENSE)
+[中文](README.md) · [v1.5.0 release notes](https://github.com/slddh/flom-pump-control-android/releases/tag/v1.5.0) · [MIT license](LICENSE)
 
-Control a FLOM SP-21-12S from an Android phone or tablet over USB to RS-232C. The home screen shows the pump state, reported flow and setpoint. You can start or stop the pump, set the flow while stopped, and save named programs for timed stops or flow changes.
+Control a FLOM SP-21-12S pump from a Windows PC, Android phone or tablet over USB to RS-232C. Start or stop the pump, set flow while stopped, and monitor the pump state, reported flow and setpoint. Both apps support timed stops, sequences of up to 20 steps and a Chinese/English toggle. Each device stores its own rules.
+
+| Platform | Download v1.5.0 | Source | SHA-256 |
+| --- | --- | --- | --- |
+| Windows 10 / 11 x64 | **[Portable ZIP · 32.4 MiB](https://github.com/slddh/flom-pump-control-android/releases/download/v1.5.0/FLOM-Pump-Windows-x64-1.5.0.zip)** | [Windows source ZIP](https://github.com/slddh/flom-pump-control-android/releases/download/v1.5.0/FLOM-Pump-Windows-x64-1.5.0-source.zip) | [Checksums](https://github.com/slddh/flom-pump-control-android/releases/download/v1.5.0/SHA256SUMS-Windows-x64.txt) |
+| Android 13+ | **[Phone and tablet APK](https://github.com/slddh/flom-pump-control-android/releases/download/v1.5.0/FLOM-Pump-Program-1.5.0.apk)** | [Android source ZIP](https://github.com/slddh/flom-pump-control-android/releases/download/v1.5.0/FLOM-Pump-Program-1.5.0-source.zip) | [Checksums](https://github.com/slddh/flom-pump-control-android/releases/download/v1.5.0/SHA256SUMS.txt) |
 
 > [!WARNING]
-> **Supervise the pump.** Android runs the timer. USB loss, process termination or a rejected stop command can leave the pump running. Check the pump panel immediately if a stop is unconfirmed. Reconnecting or reopening the app never resumes a program automatically.
+> **Supervise the pump.** The connected computer or Android device runs the timer. USB loss, sleep, process termination or a rejected command can leave the pump running. Check the pump panel immediately if a stop is unconfirmed. Reconnecting never resumes a program automatically.
 
-## Install and connect
+## Windows x64 quick start
+
+1. **Extract the entire portable ZIP.** Keep the `app` and `runtime` folders beside `FlomPump.exe`. Launch the EXE and select **EN**. Java is included. The executable is unsigned.
+2. Connect the USB to RS-232C adapter. Check its COM number in Device Manager and close other serial clients. Click **Refresh**, select the port and click **Connect**. The default is `9600 8N2` without flow control. Connecting only reads status and setpoint.
+3. With the pump stopped, use **Set flow** and check the readback. Choose **New rule** to start after confirmation or add a timer to an active run. Use one step for a timed stop or add more steps to change flow. Save, then select **Review & run** and verify each step.
+4. Consecutive steps at the same flow run continuously. Changing flow briefly stops the pump. **Stop & cancel** requests a stop and cancels subsequent steps. Keep the computer awake and the laptop lid open.
+
+<img src="docs/images/windows-editor-en.png" width="520" alt="Windows automation editor with two timed flow steps and a final stop">
+
+[Simulated Windows dashboard](docs/images/windows-run-zh.png) · [Desktop sources and guide](flom-windows/)
+
+**Build on Windows** with PowerShell 7 and `JAVA_HOME` pointing to an x64 JDK 17. From the repository root, run the commands below. The script runs simulated tests and writes the portable app to `flom-windows/dist/`. Launch and simulated serial tests passed. Physical pump testing is pending.
+
+```powershell
+Set-Location flom-windows
+.\build.ps1
+```
+
+## Android installation and connection
 
 Use Android 13 or later with USB host support. Phones and tablets share the same APK. The launcher label is **FLOM Programs**.
 
@@ -16,7 +39,7 @@ Use Android 13 or later with USB host support. Phones and tablets share the same
 
 Connect a supported USB to RS-232C adapter via USB-C OTG and use the appropriate crossover serial cable. Tap **Connect USB**, choose a port and grant access. The default is 9600 baud, 8N2, no flow control, ASCII and CRLF. Wait for the status and setpoint readbacks. Switch languages using **EN** or **中文** on the home screen.
 
-## Automations
+## Android automations
 
 <img src="docs/images/tablet-en.png" width="680" alt="Two-step pump program with a mandatory final stop on a landscape tablet">
 
@@ -31,7 +54,7 @@ The example runs at 0.500 mL/min for 5 minutes, then 1.000 mL/min for 10 minutes
 
 The app uses a connected-device foreground service and a CPU wake lock during a program. A fault, an unexpected stop, a communication failure or a setpoint mismatch cancels the remaining steps. When possible, the app attempts to stop a pump that might still be running. An unconfirmed stop command is not automatically retransmitted. Pump-reported flow does not verify liquid delivery at the outlet.
 
-## Build and test
+## Android build and test
 
 Use JDK 17, Android SDK Platform 36 and the included Gradle 8.13 wrapper. On Windows, use `gradlew.bat` from an ASCII-only path.
 
@@ -43,6 +66,6 @@ Use JDK 17, Android SDK Platform 36 and the included Gradle 8.13 wrapper. On Win
 
 The published app uses `-PsideBySide` to select `lab.flom.control.program`. Without it, the build uses the original `lab.flom.control` ID. Release builds require your own signing key. A locally signed build cannot update an installed APK signed by a different key.
 
-Tests cover simulated serial responses, program transitions, cancellation and Android 13 UI flows. Xiaomi hardware and physical pump validation for v1.5.0 remain pending.
+Tests cover simulated serial responses, program transitions, cancellation and Android 13 UI flows. Installation was verified on a Xiaomi 13 Ultra. Testing with a physical pump remains pending.
 
 [Protocol mapping and JVM tests (Chinese)](README.md#源码与协议映射) · [Third-party notices](THIRD_PARTY_NOTICES.md)
