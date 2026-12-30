@@ -52,7 +52,9 @@ public final class MainActivity extends Activity {
     private TextView portLine, status, indicator, reported, setpoint, freshness, feedback;
     private Button connectButton, startButton, stopButton, flowButton, moreButton;
     private Button programButton;
-    private LinearLayout programPanel;
+    private LinearLayout programPanel, homeRules, ruleHeader;
+    private AutomationStore rules;
+    private ScrollView homeScroll;
     private TextView stepTitle, countdown, nextStep;
     private ProgressBar progressBar;
     private PumpProgram pendingReview;
@@ -70,7 +72,9 @@ public final class MainActivity extends Activity {
         useEnglish = "en".equals(getString(R.string.language_code));
         chinese = resourcesFor("zh-Hans");
         english = resourcesFor("en");
+        rules = new AutomationStore(this);
         buildScreen();
+        loadHomeRules();
         connection.observe(redraw, useEnglish);
     }
 
@@ -120,6 +124,7 @@ public final class MainActivity extends Activity {
     private void buildScreen() {
         getWindow().setDecorFitsSystemWindows(false);
         ScrollView scroll = new ScrollView(this);
+        homeScroll = scroll;
         glass = new GlassAppearance(scroll);
         scroll.setFillViewport(true);
         scroll.setBackground(glass.background());
@@ -132,7 +137,7 @@ public final class MainActivity extends Activity {
             return insets;
         });
         LinearLayout content = column();
-        content.setPadding(dp(22), dp(22), dp(22), dp(22));
+        content.setPadding(dp(16), dp(12), dp(16), dp(18));
         FrameLayout viewport = new FrameLayout(this);
         viewport.addView(content, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         scroll.addView(viewport, new ScrollView.LayoutParams(-1, -2));
@@ -147,7 +152,7 @@ public final class MainActivity extends Activity {
         iconSize.setMarginEnd(dp(12));
         header.addView(icon, iconSize);
         LinearLayout identity = column();
-        identity.addView(text(getString(R.string.app_name), 30, TEXT, true));
+        identity.addView(text(getString(R.string.app_name), 25, TEXT, true));
         TextView model = text("SP-21-12S", 13, MUTED, false);
         model.setLetterSpacing(0.12f);
         identity.addView(model);
@@ -162,7 +167,7 @@ public final class MainActivity extends Activity {
         LinearLayout connectionRow = row();
         connectionRow.setGravity(Gravity.CENTER_VERTICAL);
         connectionRow.setPadding(dp(5), dp(2), 0, dp(2));
-        addWithTop(content, connectionRow, 21);
+        addWithTop(content, connectionRow, 10);
         portLine = text("", 13, MUTED, false);
         LinearLayout.LayoutParams portWidth = new LinearLayout.LayoutParams(0, -2, 1);
         portWidth.rightMargin = dp(8);
@@ -173,9 +178,9 @@ public final class MainActivity extends Activity {
         LinearLayout panels = column();
         LinearLayout monitorColumn = column();
         LinearLayout controlsColumn = column();
-        addWithTop(content, panels, 16);
+        addWithTop(content, panels, 10);
         panels.addView(monitorColumn, new LinearLayout.LayoutParams(-1, -2));
-        panels.addView(controlsColumn, panelWidth(false, 0, 14));
+        addWithTop(panels, controlsColumn, 8);
 
         LinearLayout monitor = card(monitorColumn, 0);
         monitor.addView(text(getString(R.string.live_status), 13, MUTED, false));
@@ -214,8 +219,6 @@ public final class MainActivity extends Activity {
         addPair(actions, startButton, stopButton, 54);
         flowButton = glassButton(getString(R.string.set_flow), GlassAppearance.Tone.NEUTRAL, TEXT, this::flowDialog);
         addWithTop(controls, flowButton, 10);
-        programButton = glassButton(getString(R.string.program_open), GlassAppearance.Tone.NEUTRAL, MINT, this::editProgram);
-        addWithTop(controls, programButton, 10);
         programPanel = card(controls, 10);
         stepTitle = text("", 14, MINT, true);
         programPanel.addView(stepTitle);
@@ -232,6 +235,17 @@ public final class MainActivity extends Activity {
         feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         addWithTop(controls, feedback, 9);
 
+        ruleHeader = row();
+        ruleHeader.setGravity(Gravity.CENTER_VERTICAL);
+        TextView heading = text(getString(R.string.auto_library), 17, TEXT, true);
+        heading.setAccessibilityHeading(true);
+        ruleHeader.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        programButton = button("＋ " + getString(R.string.auto_new_short), BLUE_DARK, MINT, () -> openAutomations(null));
+        programButton.setContentDescription(getString(R.string.auto_new));
+        ruleHeader.addView(programButton, new LinearLayout.LayoutParams(-2, dp(46)));
+        addWithTop(controlsColumn, ruleHeader, 12);
+        homeRules = column();
+        controlsColumn.addView(homeRules);
         LinearLayout utilities = row();
         addWithTop(controlsColumn, utilities, 12);
         moreButton = button(getString(R.string.device_functions), BLUE_DARK, TEXT, this::advancedDialog);
@@ -240,19 +254,12 @@ public final class MainActivity extends Activity {
         View.OnLayoutChangeListener reflow = (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             int width = viewport.getWidth();
             if (width <= 0) return;
-            int height = scroll.getHeight() - scroll.getPaddingTop() - scroll.getPaddingBottom();
-            boolean wide = width >= dp(760) && width > height;
-            int panelOrientation = wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL;
-            int contentWidth = Math.min(width, dp(wide ? 920 : 600));
+            // Keep the same single column even when a tablet window overrides orientation.
+            int contentWidth = Math.min(width, dp(570));
             FrameLayout.LayoutParams centered = (FrameLayout.LayoutParams) content.getLayoutParams();
             if (centered.width != contentWidth) {
                 centered.width = contentWidth;
                 content.setLayoutParams(centered);
-            }
-            if (panels.getOrientation() != panelOrientation) {
-                panels.setOrientation(panelOrientation);
-                monitorColumn.setLayoutParams(panelWidth(wide, wide ? 14 : 0, 0));
-                controlsColumn.setLayoutParams(panelWidth(wide, 0, wide ? 0 : 14));
             }
             glass.invalidateControls();
         };
@@ -295,11 +302,15 @@ public final class MainActivity extends Activity {
         moreButton.setEnabled(connected && !busy);
         stopButton.setText(program ? R.string.program_stop : R.string.stop);
         startButton.setVisibility(program ? View.GONE : View.VISIBLE);
-        programButton.setVisibility(program ? View.GONE : View.VISIBLE);
+        ruleHeader.setVisibility(program ? View.GONE : View.VISIBLE);
+        homeRules.setVisibility(program ? View.GONE : View.VISIBLE);
         if (automation != null) automation.updateStatus();
-        programButton.setEnabled(!busy && !opening && (!connected || stopped ||
-                (mode == Mode.RUNNING && config != null && validFlow(config.flow))));
+        programButton.setEnabled(!busy && !opening);
+        enableRuleControls(homeRules, !busy && !opening);
         flowButton.setVisibility(program ? View.GONE : View.VISIBLE);
+        if (program && programPanel.getVisibility() != View.VISIBLE)
+            homeScroll.post(() -> stopButton.requestRectangleOnScreen(
+                    new android.graphics.Rect(0, 0, stopButton.getWidth(), stopButton.getHeight()), true));
         programPanel.setVisibility(program ? View.VISIBLE : View.GONE);
         renderProgress();
 
@@ -354,18 +365,87 @@ public final class MainActivity extends Activity {
             countdown.postDelayed(clockTick, (left - 1) % 1000 + 1);
     }
 
-    private void editProgram() {
-        openAutomations(null);
+    private void enableRuleControls(android.view.ViewGroup group, boolean enabled) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.isClickable()) child.setEnabled(enabled);
+            if (child instanceof android.view.ViewGroup nested) enableRuleControls(nested, enabled);
+        }
+    }
+
+    private void loadHomeRules() {
+        homeRules.removeAllViews();
+        try {
+            List<AutomationStore.Rule> items = rules.all();
+            FlowHistory.initialize(this, items);
+            if (items.isEmpty()) {
+                addWithTop(homeRules, text(getString(R.string.home_empty), 13, MUTED, false), 6);
+            }
+            for (AutomationStore.Rule item : items) {
+                LinearLayout box = card(homeRules, 8);
+                box.setPadding(dp(14), dp(6), dp(10), dp(12));
+                LinearLayout nameLine = row();
+                nameLine.setGravity(Gravity.CENTER_VERTICAL);
+                TextView name = text(item.name(), 17, TEXT, true);
+                name.setMaxLines(2);
+                name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                nameLine.addView(name, new LinearLayout.LayoutParams(0,-2,1));
+                Button options = button("•••", CARD, MUTED, () -> ruleOptions(item));
+                options.setContentDescription(item.name() + " · " + getString(R.string.auto_options));
+                nameLine.addView(options, new LinearLayout.LayoutParams(dp(52), dp(46)));
+                box.addView(nameLine);
+                String trigger = getString(item.attach() ? R.string.auto_trigger_running : R.string.auto_trigger_stopped);
+                String summary = getString(R.string.auto_summary, trigger, item.plan().steps().size(),
+                        PumpProgram.duration(item.plan().totalSeconds()));
+                box.addView(text(summary, 13, MUTED, false));
+                LinearLayout commands = row();
+                Button edit = button(getString(R.string.auto_rename_edit), BLUE_DARK, TEXT, () -> openAutomations(item));
+                Button review = button(getString(R.string.auto_review), 0xff19443f, MINT, () -> prepareReview(item));
+                review.setContentDescription(item.name() + " · " + getString(R.string.auto_review));
+                addPair(commands, edit, review, 48);
+                addWithTop(box, commands, 10);
+                box.setOnClickListener(v -> prepareReview(item));
+            }
+        } catch (IllegalStateException | ClassCastException e) {
+            homeRules.removeAllViews();
+            homeRules.addView(text(getString(R.string.auto_error), 14, AMBER, false));
+        }
+    }
+
+    private void ruleOptions(AutomationStore.Rule item) {
+        new AlertDialog.Builder(this).setTitle(item.name())
+                .setItems(new String[]{getString(R.string.auto_rename_edit), getString(R.string.auto_delete)}, (d,index) -> {
+                    if (index == 0) openAutomations(item);
+                    else confirm(R.string.auto_delete, getString(R.string.auto_delete_rule,item.name()), R.string.auto_delete, () -> {
+                        try { rules.delete(item.id()); loadHomeRules(); }
+                        catch (IllegalStateException e) {
+                            android.widget.Toast.makeText(this, R.string.auto_error, android.widget.Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }).show();
     }
 
     private void openAutomations(AutomationStore.Rule edit) {
         if (automation != null) automation.close();
-        automation = new AutomationScreen(this, connection, this::prepareReview);
+        automation = new AutomationScreen(this, connection, saved -> {
+            loadHomeRules();
+            render();
+            homeRules.post(() -> {
+                if (homeRules.getChildCount() > 0) {
+                    View first = homeRules.getChildAt(0);
+                    first.requestRectangleOnScreen(new android.graphics.Rect(0,0,first.getWidth(),first.getHeight()), true);
+                }
+            });
+        });
         automation.open(edit);
     }
 
     private void prepareReview(AutomationStore.Rule rule) {
-        if (!connection.canRun(rule.attach())) return;
+        if (connection.busy || connection.opening) return;
+        if (!connection.canRun(rule.attach())) {
+            reviewProgram(rule.plan(), rule);
+            return;
+        }
         PumpProgram plan = rule.plan();
         if (rule.attach()) {
             int flow = connection.reading.settings.flow;
@@ -394,22 +474,27 @@ public final class MainActivity extends Activity {
 
     private void reviewProgram(PumpProgram plan, AutomationStore.Rule rule) {
         boolean attach = rule.attach();
+        boolean ready = connection.canRun(attach) && (!attach ||
+                plan.steps().get(0).flow() == connection.reading.settings.flow);
         StringBuilder body = new StringBuilder(rule.name()).append("\n\n");
         if (attach) body.append(getString(R.string.program_attach_hint)).append("\n\n");
         for (int i = 0; i < plan.steps().size(); i++) {
             PumpProgram.Step step = plan.steps().get(i);
-            body.append(i + 1).append("    ").append(flowText(step.flow())).append(" mL/min    ")
+            String flow = attach && i == 0 && !ready ? getString(R.string.auto_keep) : flowText(step.flow()) + " mL/min";
+            body.append(i + 1).append("    ").append(flow).append("    ")
                     .append(PumpProgram.duration(step.seconds())).append('\n');
         }
         body.append('\n').append(getString(R.string.program_summary, PumpProgram.duration(plan.totalSeconds())))
                 .append("\n\n").append(getString(R.string.program_safety));
-        if (!getSystemService(android.app.NotificationManager.class).areNotificationsEnabled())
+        if (ready && !getSystemService(android.app.NotificationManager.class).areNotificationsEnabled())
             body.append("\n\n").append(getString(R.string.program_no_notify));
-        new AlertDialog.Builder(this).setTitle(R.string.program_review).setMessage(body)
+        if (!ready) body.append("\n\n").append(getString(attach ? R.string.auto_running_first : R.string.auto_stop_first));
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle(R.string.program_review).setMessage(body)
                 .setNegativeButton(R.string.cancel, null)
-                .setNeutralButton(R.string.program_edit, (d, w) -> openAutomations(rule))
-                .setPositiveButton(attach ? R.string.program_arm : R.string.program_start,
-                        (d, w) -> connection.launch(plan, attach)).show();
+                .setNeutralButton(R.string.program_edit, (d, w) -> openAutomations(rule));
+        if (ready) dialog.setPositiveButton(attach ? R.string.program_arm : R.string.program_start,
+                (d, w) -> connection.launch(plan, attach));
+        dialog.show();
     }
 
     private void connectionDialog() {
@@ -473,18 +558,11 @@ public final class MainActivity extends Activity {
         if (reading.settings != null && validFlow(reading.settings.flow)) input.setText(flowText(reading.settings.flow));
         input.setSelectAllOnFocus(true);
         fields.addView(input);
-        LinearLayout presets = row();
-        addWithTop(fields, presets, 10);
-        for (String value : new String[]{"0.10", "0.50", "1.00", "2.00"}) {
-            Button preset = button(value, BLUE_DARK, TEXT, () -> input.setText(value));
-            preset.setTextSize(13);
-            preset.setPadding(0, 0, 0, 0);
-            LinearLayout.LayoutParams width = new LinearLayout.LayoutParams(0, dp(42), 1);
-            width.setMarginEnd(dp(4));
-            presets.addView(preset, width);
-        }
+        StepSheet.addFlowChoices(this, fields, input);
+        ScrollView wrapper = new ScrollView(this);
+        wrapper.addView(fields);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(R.string.flow_dialog)
-                .setView(fields).setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.write, null).create();
+                .setView(wrapper).setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.write, null).create();
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
@@ -497,7 +575,11 @@ public final class MainActivity extends Activity {
             }
             dialog.dismiss();
             int target = flow;
-            connection.act(message(R.string.set_flow_to, flowText(target)), false, (pump, allowed) -> pump.setFlow(target, allowed));
+            connection.act(message(R.string.set_flow_to, flowText(target)), false, (pump, allowed) -> {
+                PumpText result = pump.setFlow(target, allowed);
+                if (!result.warning()) FlowHistory.record(getApplicationContext(), target);
+                return result;
+            });
         });
     }
 
@@ -637,13 +719,6 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(gap);
         parent.addView(child, lp);
-    }
-
-    private LinearLayout.LayoutParams panelWidth(boolean wide, int endGap, int topGap) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(wide ? 0 : -1, -2, wide ? 1 : 0);
-        params.setMarginEnd(dp(endGap));
-        params.topMargin = dp(topGap);
-        return params;
     }
 
     private LinearLayout card(LinearLayout parent, int gap) {

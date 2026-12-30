@@ -24,7 +24,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Consumer;
 
 import static lab.flom.control.AutomationStore.Rule;
@@ -36,7 +35,7 @@ final class AutomationScreen {
     private static final int CARD = 0xff232323, TINT = 0xff20342f, DANGER = 0xffff8982;
     private final Activity a;
     private final PumpConnection connection;
-    private final Consumer<Rule> review;
+    private final Consumer<Rule> onSaved;
     private final AutomationStore store;
     private final Dialog page;
     private final LinearLayout body;
@@ -46,13 +45,13 @@ final class AutomationScreen {
     private final ArrayList<Step> steps = new ArrayList<>();
     private Rule original;
     private Boolean attach;
-    private boolean editing, dirty;
+    private boolean dirty;
     private int librarySize;
 
-    AutomationScreen(Activity activity, PumpConnection connection, Consumer<Rule> review) {
+    AutomationScreen(Activity activity, PumpConnection connection, Consumer<Rule> onSaved) {
         this.a = activity;
         this.connection = connection;
-        this.review = review;
+        this.onSaved = onSaved;
         store = new AutomationStore(a);
         page = new Dialog(a, android.R.style.Theme_Material_NoActionBar);
         Window window = page.getWindow();
@@ -105,10 +104,7 @@ final class AutomationScreen {
         column.addView(scroll, new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout footer = column();
         footer.setPadding(dp(31),dp(8),dp(31),dp(15));
-        primary = button("", 0xff062d22, MINT, () -> {
-            if (editing) nameRule();
-            else edit(null);
-        });
+        primary = button("", 0xff062d22, MINT, this::nameRule);
         primary.setTextSize(17);
         primary.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         primary.setMinHeight(dp(52));
@@ -122,10 +118,8 @@ final class AutomationScreen {
 
     void open(Rule target) {
         try {
-            List<Rule> rules = store.all();
-            librarySize = rules.size();
-            if (target != null || rules.isEmpty()) edit(target);
-            else library(rules);
+            librarySize = store.all().size();
+            edit(target);
             updateStatus();
             page.show();
             page.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -148,79 +142,14 @@ final class AutomationScreen {
     }
 
     private void back() {
-        if (!editing) { close(); return; }
-        Runnable leave = () -> {
-            if (librarySize == 0) close();
-            else library(store.all());
-        };
         if (dirty) new AlertDialog.Builder(a).setMessage(R.string.auto_discard)
                 .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.auto_discard_yes, (d,w) -> leave.run()).show();
-        else leave.run();
-    }
-
-    private void library(List<Rule> rules) {
-        editing = dirty = false;
-        librarySize = rules.size();
-        title.setText(R.string.auto_library);
-        primary.setText(R.string.auto_new);
-        stylePrimary(true);
-        body.removeAllViews();
-        for (Rule rule : rules) {
-            LinearLayout card = column();
-            card.setPadding(dp(15), dp(13), dp(15), dp(13));
-            card.setBackground(shape(CARD,22));
-            LinearLayout name = row();
-            TextView heading = label(rule.name(),19,WHITE);
-            heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-            name.addView(heading, weight());
-            Button more = button("•••", SUB, Color.TRANSPARENT, () -> ruleMenu(rule));
-            more.setContentDescription(rule.name() + " · " + str(R.string.auto_options));
-            name.addView(more, new LinearLayout.LayoutParams(dp(52),dp(48)));
-            card.addView(name, full(0));
-            String summary = a.getString(R.string.auto_summary, triggerTitle(rule.attach()),
-                    rule.plan().steps().size(), PumpProgram.duration(rule.plan().totalSeconds()));
-            card.addView(label(summary,14,SUB),full(0));
-            LinearLayout actions = row();
-            Button edit = button(str(R.string.auto_rename_edit),WHITE,0xff353535,() -> edit(rule));
-            actions.addView(edit, new LinearLayout.LayoutParams(0,-2,1));
-            var wide = new LinearLayout.LayoutParams(0,-2,1.6f);
-            wide.setMarginStart(dp(9));
-            actions.addView(button(str(R.string.auto_review),MINT,TINT,() -> {
-                if (!connection.canRun(rule.attach())) {
-                    toast(rule.attach() ? R.string.auto_running_first : R.string.auto_stop_first);
-                    return;
-                }
-                close();
-                review.accept(rule);
-            }),wide);
-            card.addView(actions,full(15));
-            body.addView(card, full(16));
-        }
-        scroll.scrollTo(0,0);
-    }
-
-    private void ruleMenu(Rule rule) {
-        new AlertDialog.Builder(a).setTitle(rule.name())
-                .setItems(new String[]{str(R.string.auto_rename_edit),str(R.string.auto_delete)}, (d,w) -> {
-                    if (w == 0) edit(rule);
-                    else new AlertDialog.Builder(a).setMessage(a.getString(R.string.auto_delete_rule,rule.name()))
-                            .setNegativeButton(R.string.cancel,null)
-                            .setPositiveButton(R.string.auto_delete,(dialog,which) -> {
-                                try {
-                                    store.delete(rule.id());
-                                    List<Rule> rules = store.all();
-                                    librarySize = rules.size();
-                                    if (rules.isEmpty()) edit(null);
-                                    else library(rules);
-                                } catch (IllegalStateException e) { toast(R.string.auto_error); }
-                            }).show();
-                }).show();
+                .setPositiveButton(R.string.auto_discard_yes, (d,w) -> close()).show();
+        else close();
     }
 
     private void edit(Rule rule) {
         original = rule;
-        editing = true;
         dirty = false;
         steps.clear();
         attach = rule == null ? null : rule.attach();
@@ -382,10 +311,12 @@ final class AutomationScreen {
                 .setPositiveButton(R.string.auto_save,null).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
-                store.save(original == null ? null : original.id(), input.getText().toString(),
+                Rule saved = store.save(original == null ? null : original.id(), input.getText().toString(),
                         attach, new PumpProgram(steps));
                 dialog.dismiss();
-                library(store.all());
+                FlowHistory.recordPlan(a, saved.plan(), saved.attach());
+                close();
+                onSaved.accept(saved);
                 toast(R.string.auto_created);
             } catch (IllegalArgumentException e) {
                 input.setError(str(R.string.auto_name_error));

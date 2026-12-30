@@ -17,5 +17,4 @@
     <string name="program_no_notify">通知已关闭，请在应用内查看进度和停泵。</string>
     <string name="program_arm">开始计时</string>
     <string name="program_attach_hint">泵正在运行。首段沿用当前设定流量，确认后开始倒计时，不计入已运行的时间。</string>
-    <string name="program_open">自动化</string>
 </resources>

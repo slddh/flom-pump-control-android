@@ -17,5 +17,4 @@
     <string name="program_no_notify">Notifications are off. Monitor and stop the pump in the app.</string>
     <string name="program_arm">Start timer</string>
     <string name="program_attach_hint">The pump is running. Step 1 keeps the setpoint. Timing starts after confirmation and excludes time already elapsed.</string>
-    <string name="program_open">Automations</string>
 </resources>

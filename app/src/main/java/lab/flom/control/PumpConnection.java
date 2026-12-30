@@ -406,6 +406,8 @@ final class PumpConnection {
                     ui.post(() -> {
                         if (id != generation || signal != cancellation) return;
                         if (state.index() != progress.index() || state.phase() != progress.phase()) {
+                            if (state.phase() == ProgramRunner.Phase.RUNNING)
+                                FlowHistory.record(app, plan.steps().get(state.index()).flow());
                             owner.update(state, plan);
                         }
                         reading = snapshot;

@@ -15,6 +15,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.function.Consumer;
+import java.util.List;
 
 /** A focused bottom sheet for editing one timed pump action. */
 public final class StepSheet {
@@ -44,6 +45,7 @@ public final class StepSheet {
             flow = input(activity, FlomProtocol.flowText(initial.flow()), "0.010–2.000", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
             flow.setContentDescription(activity.getString(R.string.ss_flow));
             sheet.addView(flow, match(activity, 52));
+            addFlowChoices(activity, sheet, flow);
         } else {
             TextView keep = text(activity, activity.getString(R.string.ss_keep_current), 15, MUTED, false);
             keep.setPadding(0, 0, 0, dp(activity, 12)); sheet.addView(keep);
@@ -98,6 +100,41 @@ public final class StepSheet {
             w.setLayout(Math.min(activity.getResources().getDisplayMetrics().widthPixels - dp(activity, 16), dp(activity, 520)), WindowManager.LayoutParams.WRAP_CONTENT);
             w.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        }
+    }
+
+    static void addFlowChoices(Activity activity, LinearLayout sheet, EditText flow) {
+        TextView heading = text(activity, activity.getString(R.string.flow_candidates), 13, MUTED, false);
+        heading.setPadding(0, dp(activity, 10), 0, dp(activity, 4));
+        sheet.addView(heading);
+        List<Integer> choices = FlowHistory.candidates(activity);
+        LinearLayout row = null;
+        for (int i = 0; i < choices.size(); i++) {
+            if (i % 3 == 0) {
+                row = new LinearLayout(activity);
+                LinearLayout.LayoutParams rp = match(activity, 50);
+                sheet.addView(row, rp);
+            }
+            String value = FlomProtocol.flowText(choices.get(i));
+            TextView chip = text(activity, value, 14, TEXT, false);
+            chip.setGravity(Gravity.CENTER);
+            chip.setBackground(round(FIELD, dp(activity, 10)));
+            chip.setFocusable(true);
+            chip.setOnClickListener(v -> {
+                flow.setText(value);
+                flow.setSelection(flow.length());
+            });
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(activity, 46), 1);
+            if (i % 3 != 0) cp.leftMargin = dp(activity, 6);
+            row.addView(chip, cp);
+            if (i == choices.size() - 1) {
+                for (int j = i % 3 + 1; j < 3; j++) {
+                    View space = new View(activity);
+                    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, 1, 1);
+                    sp.leftMargin = dp(activity, 6);
+                    row.addView(space, sp);
+                }
+            }
         }
     }
 

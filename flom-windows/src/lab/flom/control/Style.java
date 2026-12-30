@@ -66,6 +66,10 @@ final class Style {
             super(new BorderLayout(0, 12)); this.hero = hero;
             setOpaque(false); setBorder(pad(y,x));
         }
+
+        @Override public Dimension getMaximumSize() {
+            return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+        }
         @Override protected void paintComponent(Graphics g) {
             Graphics2D d = (Graphics2D) g.create();
             d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);

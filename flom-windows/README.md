@@ -1,6 +1,13 @@
-# FLOM 编程泵控 1.5.0 · Windows x64
+# FLOM 编程泵控 1.6.0 · Windows x64
 
 面向 FLOM SP-21-12S 的独立桌面客户端。手机和电脑各自保存规则，不会自动同步。使用安卓 1.5.0 的协议、通信会话、流量校验和自动化执行代码。源码基线 https://github.com/slddh/flom-pump-control-android/tree/v1.5.0
+
+## 1.6.0 首页与小窗
+
+- 已保存的规则直接列在首页。可点名称或「查看 / 运行」检查步骤，只有连接状态符合且手动确认后才会执行。离线也能查看和编辑。
+- 点击流量输入框旁的下拉箭头即可选用最近流量。手动写入并确认的数值、已保存规则的明确流量和已进入运行的步骤会更新历史。按最近使用排序，去重保留 8 个，空位补常用值。首次升级会从已保存的规则补充候选。选中仅填入数值。
+- 拖动窗口边缘可自由缩放。顶部「窗口」提供右侧 1/3 宽、右侧 1/4 宽、右上角 1/4 屏与默认大小。按当前显示器工作区计算，最小 320 × 420 个逻辑像素。小窗口可上下滚动，离开启停区后会显示固定控制栏。
+- 请完整解压到新的文件夹。可沿用原有规则，旧版程序请先退出。
 
 ## 第一次使用
 
@@ -12,9 +19,9 @@
 
 ## 自动化
 
-- 点击「新建自动化」，选择「泵已停止」或「泵已在运行」。点击首段「修改」，输入时、分、秒。仅保留一段即可定时停泵。运行中附加计时会沿用泵的当前设定流量，计时从确认并核对状态后开始。
+- 点击「＋ 新建」，选择「泵已停止」或「泵已在运行」。点击首段「修改」，输入时、分、秒。仅保留一段即可定时停泵。运行中附加计时会沿用泵的当前设定流量，计时从确认并核对状态后开始。
 - 「添加执行动作」可继续添加流量和时间，每条规则 1–20 段，每段 1 秒至 99:59:59。流量最多三位小数。相同流量连续计时，改变流量时先停泵、核对、设置、读回，再重新启动。切换耗时另计，结束后保留末段流量。
-- 保存仅写入本机。选择已保存的规则，点击「查看并运行」，核对所有段后确认。主页显示本段倒计时和下一步，点击「停泵并取消」可中止。软件没有每日定时启动或自动续跑功能。
+- 保存仅写入本机。选择已保存的规则，点击「查看 / 运行」，核对所有段后确认。主页显示本段倒计时和下一步，点击「停泵并取消」可中止。软件没有每日定时启动或自动续跑功能。
 - 按 EN / 中文切换语言。规则与语言设置保存在 %LOCALAPPDATA%\FlomPump。切勿同时运行多个实例编辑同一份规则。
 
 ## 运行边界
@@ -27,8 +34,11 @@
 
 ## 从源码构建
 
-Windows x64、PowerShell 7、x64 JDK 17，设置 JAVA_HOME 后在源码目录执行 ./build.ps1。构建会编译应用、运行 ProtocolCheck、ProgramCheck 和 DesktopCheck，使用 jlink 与 jpackage 生成 dist/FlomPump/FlomPump.exe 和便携 ZIP。测试使用内存模拟串口，不打开真实 COM 口。图标已预生成，不需要 Python 即可构建。应用代码采用 MIT 许可，依赖许可见 licenses、lib 及随包运行时的 legal 目录。
+Windows x64、PowerShell 7、x64 JDK 17，设置 JAVA_HOME 后在源码目录执行 ./build.ps1。构建会编译应用、运行 ProtocolCheck、ProgramCheck、RecipeCheck、FlowHistoryCheck 和 DesktopCheck，使用 jlink 与 jpackage 生成 dist/FlomPump/FlomPump.exe 和便携 ZIP。测试使用内存模拟串口，不打开真实 COM 口。图标已预生成，不需要 Python 即可构建。应用代码采用 MIT 许可，依赖许可见 licenses、lib 及随包运行时的 legal 目录。
 
 ## Quick start
+
+In 1.6.0, saved programs are listed on the dashboard. Select Review / run to inspect a rule before confirmation. The flow arrow lists recent setpoints first. Selecting a value only fills the input. Drag the window borders or use Size to dock the app to a third or quarter of the working width, or the top right quadrant.
+
 
 Extract the complete ZIP and run FlomPump.exe. Use EN to switch languages. Choose the correct adapter COM port and matching serial settings, then connect. Connection reads status and setpoint only. Confirm the pump is stopped before writing a setpoint. Review each saved automation before running it. Changing flow briefly stops the pump. The timer runs on the computer. Supervise operation, keep the PC awake and check the pump panel if a stop is unconfirmed. USB loss or application exit can leave the pump running. Tested using simulated replies, pending hardware validation.

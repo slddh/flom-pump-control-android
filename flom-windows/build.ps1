@@ -1,6 +1,6 @@
  [CmdletBinding()]
 param(
-    [string]$Version = '1.5.0',
+    [string]$Version = '1.6.0',
     [string]$JdkHome = $env:JAVA_HOME,
     [switch]$SkipTests
 )
@@ -56,7 +56,7 @@ try {
             if ($testSources.Count) {
                 & $Javac -encoding UTF-8 -source 17 -target 17 -classpath ($classes + ';' + $cp) -d $testClasses @testSources
                 if ($LASTEXITCODE -ne 0) { throw "Test compilation failed ($LASTEXITCODE)." }
-                foreach ($name in @('ProtocolCheck','ProgramCheck','RecipeCheck','DesktopCheck')) {
+                foreach ($name in @('ProtocolCheck','ProgramCheck','RecipeCheck','FlowHistoryCheck','DesktopCheck')) {
                     $candidate = Get-ChildItem $testClasses -Filter ($name + '.class') -File -Recurse | Select-Object -First 1
                     if (-not $candidate) { continue }
                     $fqcn = ($candidate.FullName.Substring($testClasses.Length + 1) -replace '\.class$','' -replace '[\\/]', '.')

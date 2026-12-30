@@ -165,7 +165,7 @@ public class ProgramUiTest {
         }
     }
 
-    @Test public void reviewUsesLiveFlowAndRequiresConfirmation() {
+    @Test public void reviewUsesLiveFlowAndRequiresConfirmation() throws Exception {
         try (var screen = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity a = screen.get();
             a.getPreferences(0).edit().putBoolean("askedNotifications", true).apply();
@@ -176,8 +176,10 @@ public class ProgramUiTest {
             simulated.settings = FlomProtocol.parse("P1,Q3,2,00500,00000,00000,000,000");
             connection.reading = new PumpConnection.Reading(simulated);
             connection.connected = true;
-            tap(a.getWindow().getDecorView(),a.getString(R.string.program_open));
-            tap(dialogView(),a.getString(R.string.auto_review));
+            var load = MainActivity.class.getDeclaredMethod("loadHomeRules");
+            load.setAccessible(true);
+            load.invoke(a);
+            tap(a.getWindow().getDecorView(),a.getString(R.string.auto_review));
             AlertDialog review = (AlertDialog) ShadowDialog.getLatestDialog();
             TextView body = review.findViewById(android.R.id.message);
             assertTrue(body.getText().toString().contains("0.500 mL/min"));
@@ -193,7 +195,7 @@ public class ProgramUiTest {
     @Test public void runningTriggerKeepsFirstFlow() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity a = controller.get();
-            tap(a.getWindow().getDecorView(),a.getString(R.string.program_open));
+            tap(a.getWindow().getDecorView(),"＋ " + a.getString(R.string.auto_new_short));
             View page = dialogView();
             tap(page,a.getString(R.string.auto_add_action));
             tap(dialogView(),a.getString(R.string.auto_trigger_running));
@@ -214,10 +216,56 @@ public class ProgramUiTest {
         }
     }
 
+    @Test public void recentFlowSelectionDoesNotWrite() throws Exception {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a=controller.get();
+            FlowHistory.record(a,125);
+            FlowHistory.record(a,875);
+            FlowHistory.record(a,125);
+            FlowHistory.record(a,5000);
+            assertEquals(List.of(125,875), FlowHistory.recent(a));
+            var open=MainActivity.class.getDeclaredMethod("flowDialog");
+            open.setAccessible(true);
+            open.invoke(a);
+            View manual=dialogView();
+            tap(manual,"0.875");
+            assertEquals("0.875",inputs(manual).get(0).getText().toString());
+            assertEquals(List.of(125,875),FlowHistory.recent(a));
+            assertFalse(((PumpConnection)a.onRetainNonConfigurationInstance()).busy);
+            ShadowDialog.getLatestDialog().dismiss();
+            StepSheet.show(a,new PumpProgram.Step(500,60),false,false,s -> fail("Preset must not save"));
+            tap(dialogView(),"0.125");
+            assertEquals("0.125",inputs(dialogView()).get(0).getText().toString());
+            ShadowDialog.getLatestDialog().dismiss();
+            FlowHistory.recordPlan(a,PumpProgram.decode("176:25,600:10"),true);
+            assertEquals(List.of(600,125,875), FlowHistory.recent(a));
+            for(int i=10;i<25;i++) FlowHistory.record(a,i);
+            assertEquals(List.of(24,23,22,21,20,19,18,17),FlowHistory.recent(a));
+        }
+    }
+
+    @Test public void homeListsPreviouslySavedRules() throws Exception {
+        try (var screen=Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a=screen.get();
+            AutomationStore store=new AutomationStore(a);
+            store.save(null,"Timed",true,PumpProgram.decode("600:10"));
+            store.save(null,"Ramp",false,PumpProgram.decode("750:60,200:10"));
+            screen.recreate();
+            a=screen.get();
+            View home=a.getWindow().getDecorView();
+            assertTrue(includes(home,"Timed"));
+            assertTrue(includes(home,"Ramp"));
+            assertEquals(List.of(200,750),FlowHistory.recent(a));
+            assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                    a.getPackageManager().getActivityInfo(a.getComponentName(),0).screenOrientation);
+            assertNull(PumpConnection.running);
+        }
+    }
+
     private void exercise() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity a = controller.get();
-            tap(a.getWindow().getDecorView(),a.getString(R.string.program_open));
+            tap(a.getWindow().getDecorView(),"＋ " + a.getString(R.string.auto_new_short));
             View page = dialogView();
             TextView create = fields(page).stream().filter(t ->
                     a.getString(R.string.auto_new_short).contentEquals(t.getText())).findFirst().orElseThrow();
@@ -250,10 +298,16 @@ public class ProgramUiTest {
             tap(dialogView(),a.getString(R.string.auto_save));
             AutomationStore store = new AutomationStore(a);
             assertEquals("500:300,1000:600",store.all().get(0).plan().encode());
-            assertTrue(includes(page,"Trial"));
-            tap(page,a.getString(R.string.auto_review));
+            View home = a.getWindow().getDecorView();
+            assertTrue(includes(home,"Trial"));
+            assertEquals(List.of(1000,500),FlowHistory.recent(a));
+            tap(home,a.getString(R.string.auto_review));
+            AlertDialog offline = (AlertDialog) ShadowDialog.getLatestDialog();
+            assertNotEquals(View.VISIBLE,offline.getButton(AlertDialog.BUTTON_POSITIVE).getVisibility());
             assertNull(PumpConnection.running);
-            tap(page,a.getString(R.string.auto_rename_edit));
+            offline.dismiss();
+            tap(home,a.getString(R.string.auto_rename_edit));
+            page = dialogView();
             tapOptions(page,a.getString(R.string.auto_action_options,2));
             AlertDialog d = (AlertDialog) ShadowDialog.getLatestDialog();
             d.getListView().performItemClick(null,1,1);

@@ -66,14 +66,16 @@ final class RuleEditor {
         private final boolean en;
         private final JDialog dialog;
         private final JTextField name = new JTextField();
-        private final JPanel triggerManual;
-        private final JPanel triggerRunning;
+        private JPanel triggerManual;
+        private JPanel triggerRunning;
         private final JPanel stepsPanel = new JPanel();
         private final JLabel total = new JLabel();
         private final JLabel error = new JLabel(" ");
         private final ArrayList<PumpProgram.Step> steps = new ArrayList<>();
         private boolean running;
         private final boolean creating;
+        private final java.awt.Rectangle screen = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        private boolean compact = screen.width < 660 || screen.height < 540;
         private Recipe result;
 
         Editor(Window owner, boolean english, Recipe existing) {
@@ -91,14 +93,28 @@ final class RuleEditor {
             dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
             dialog.getRootPane().setDefaultButton(null);
             dialog.getContentPane().setBackground(BACKGROUND);
-            dialog.setMinimumSize(new Dimension(660, 520));
-            dialog.setSize(740, Math.min(800, java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds().height-12));
+            dialog.setMinimumSize(new Dimension(330, 380));
+            dialog.setSize(Math.min(owner.getWidth(),Math.min(740,screen.width-12)),
+                    Math.min(owner.getWidth()<660?owner.getHeight():800,screen.height-12));
+            compact=dialog.getWidth()<660 || dialog.getHeight()<540;
             dialog.setLocationRelativeTo(owner);
-            triggerManual = triggerCard("01", text("泵已停止 · 手动确认启动", "Pump stopped · Start after confirmation"),
-                    text("适用于从停止状态开始的流程", "For recipes started from a stopped pump"), false);
-            triggerRunning = triggerCard("02", text("泵已在运行 · 沿用当前流量", "Pump is running · Keep current flow"),
-                    text("确认后开始计时，首段流量不变", "Timing starts after confirmation; first flow stays unchanged"), true);
+            if (compact) {
+                int x = Math.max(screen.x, Math.min(dialog.getX(), screen.x + screen.width - dialog.getWidth()));
+                int y = Math.max(screen.y, Math.min(dialog.getY(), screen.y + screen.height - dialog.getHeight()));
+                dialog.setLocation(x, y);
+            }
             build();
+            dialog.addComponentListener(new java.awt.event.ComponentAdapter() {
+                @Override public void componentResized(java.awt.event.ComponentEvent event) {
+                    boolean narrow = dialog.getWidth() < 660 || dialog.getHeight() < 540;
+                    if (compact != narrow) {
+                        compact = narrow;
+                        build();
+                        dialog.revalidate();
+                        dialog.repaint();
+                    }
+                }
+            });
         }
 
         Recipe show() {
@@ -107,13 +123,17 @@ final class RuleEditor {
         }
 
         private void build() {
+            triggerManual = triggerCard("01", text("泵已停止 · 手动确认启动", "Pump stopped · Start after confirmation"),
+                    text("适用于从停止状态开始的流程", "For recipes started from a stopped pump"), false);
+            triggerRunning = triggerCard("02", text("泵已在运行 · 沿用当前流量", "Pump is running · Keep current flow"),
+                    text("确认后开始计时，首段流量不变", "Timing starts after confirmation; first flow stays unchanged"), true);
             JPanel root = new JPanel(new BorderLayout(0, 0));
             root.setBackground(BACKGROUND);
             root.add(header(), BorderLayout.NORTH);
 
             JPanel content = new JPanel();
             content.setOpaque(false);
-            content.setBorder(new EmptyBorder(4, 28, 24, 28));
+            content.setBorder(compact ? new EmptyBorder(4, 12, 12, 12) : new EmptyBorder(4, 28, 24, 28));
             content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
             content.add(sectionLabel(text("自动化名称", "Automation name")));
             name.setFont(FONT);
@@ -123,14 +143,14 @@ final class RuleEditor {
             name.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
             name.setAlignmentX(Component.LEFT_ALIGNMENT);
             content.add(name);
-            content.add(Box.createVerticalStrut(22));
+            content.add(Box.createVerticalStrut(compact ? 10 : 22));
             content.add(sectionHeading(text("当以下情况发生", "When"), null));
             triggerManual.setAlignmentX(Component.LEFT_ALIGNMENT);
             triggerRunning.setAlignmentX(Component.LEFT_ALIGNMENT);
             content.add(triggerManual);
             content.add(Box.createVerticalStrut(8));
             content.add(triggerRunning);
-            content.add(Box.createVerticalStrut(22));
+            content.add(Box.createVerticalStrut(compact ? 10 : 22));
             content.add(sectionHeading(text("就执行", "Then"), total));
             stepsPanel.setOpaque(false);
             stepsPanel.setLayout(new BoxLayout(stepsPanel, BoxLayout.Y_AXIS));
@@ -145,7 +165,7 @@ final class RuleEditor {
             JLabel stop = new JLabel("■  " + text("流程结束后自动停泵", "Stop pump when the recipe ends"));
             stop.setFont(FONT.deriveFont(Font.BOLD));
             stop.setForeground(INK);
-            stop.setBorder(new EmptyBorder(12, 14, 12, 14));
+            stop.setBorder((compact ? new EmptyBorder(6, 8, 6, 8) : new EmptyBorder(12, 14, 12, 14)));
             stop.setOpaque(true);
             stop.setBackground(new Color(0xEAF2F1));
             stop.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -170,7 +190,7 @@ final class RuleEditor {
         private JPanel header() {
             JPanel panel = new JPanel(new BorderLayout());
             panel.setOpaque(false);
-            panel.setBorder(new EmptyBorder(22, 30, 10, 30));
+            panel.setBorder(compact ? new EmptyBorder(8, 14, 5, 14) : new EmptyBorder(22, 30, 10, 30));
             JPanel copy = new JPanel();
             copy.setOpaque(false);
             copy.setLayout(new BoxLayout(copy, BoxLayout.Y_AXIS));
@@ -178,12 +198,14 @@ final class RuleEditor {
             eyebrow.setFont(FONT.deriveFont(Font.BOLD, 11f));
             eyebrow.setForeground(ACCENT);
             JLabel title = new JLabel(creating ? text("创建自动化", "Create automation") : text("编辑自动化", "Edit automation"));
-            title.setFont(FONT.deriveFont(Font.BOLD, 25f));
+            title.setFont(FONT.deriveFont(Font.BOLD, compact ? 19f : 25f));
             title.setForeground(INK);
             JLabel sub = new JLabel(text("设置触发条件与分段运行计划", "Choose a trigger and build a timed pump plan"));
             sub.setFont(FONT.deriveFont(13f));
             sub.setForeground(MUTED);
-            copy.add(eyebrow); copy.add(Box.createVerticalStrut(5)); copy.add(title); copy.add(Box.createVerticalStrut(3)); copy.add(sub);
+            if (!compact) { copy.add(eyebrow); copy.add(Box.createVerticalStrut(5)); }
+            copy.add(title);
+            if (!compact) { copy.add(Box.createVerticalStrut(3)); copy.add(sub); }
             panel.add(copy, BorderLayout.CENTER);
             JButton close = smallButton("×", false);
             close.setPreferredSize(new Dimension(36, 36));
@@ -196,7 +218,7 @@ final class RuleEditor {
             JPanel panel = new JPanel(new BorderLayout(10, 0));
             panel.setOpaque(true);
             panel.setBackground(WHITE);
-            panel.setBorder(new EmptyBorder(14, 28, 16, 28));
+            panel.setBorder(compact ? new EmptyBorder(6, 12, 8, 12) : new EmptyBorder(14, 28, 16, 28));
             JButton cancel = secondaryButton(text("取消", "Cancel"));
             cancel.addActionListener(e -> dialog.dispose());
             JButton save = primaryButton(text("保存自动化", "Save automation"));
@@ -219,18 +241,18 @@ final class RuleEditor {
             JPanel text = new JPanel();
             text.setOpaque(false);
             text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-            JLabel heading = new JLabel(title);
+            JLabel heading = new JLabel(compact ? wrap(title) : title);
             heading.setFont(FONT.deriveFont(Font.BOLD, 14f));
             heading.setForeground(INK);
-            JLabel description = new JLabel(note);
+            JLabel description = new JLabel(compact ? wrap(note) : note);
             description.setFont(FONT.deriveFont(12f));
             description.setForeground(MUTED);
             text.add(heading); text.add(Box.createVerticalStrut(4)); text.add(description);
             JLabel check = new JLabel("●", SwingConstants.CENTER);
             check.setFont(FONT.deriveFont(14f));
             check.setForeground(ACCENT);
-            card.add(badge, BorderLayout.WEST); card.add(text, BorderLayout.CENTER); card.add(check, BorderLayout.EAST);
-            card.setBorder(BorderFactory.createCompoundBorder(new RoundedBorder(WHITE, LINE, 16), new EmptyBorder(12, 14, 12, 14)));
+            if (!compact) card.add(badge, BorderLayout.WEST); card.add(text, BorderLayout.CENTER); card.add(check, BorderLayout.EAST);
+            card.setBorder(BorderFactory.createCompoundBorder(new RoundedBorder(WHITE, LINE, 16), (compact ? new EmptyBorder(6, 8, 6, 8) : new EmptyBorder(12, 14, 12, 14))));
             card.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
             card.addMouseListener(new java.awt.event.MouseAdapter() {
                 @Override public void mouseClicked(java.awt.event.MouseEvent e) { running = isRunning; render(); }
@@ -302,7 +324,14 @@ final class RuleEditor {
                 JButton up = smallButton(text("上移","Up"), false); up.setToolTipText(text("上移", "Move up")); up.setEnabled(index > (running ? 1 : 0)); up.addActionListener(e -> move(index, -1)); actions.add(up);
                 JButton down = smallButton(text("下移","Down"), false); down.setToolTipText(text("下移", "Move down")); down.setEnabled(index < steps.size() - 1 && !(running && index==0)); down.addActionListener(e -> move(index, 1)); actions.add(down);
                 JButton delete = smallButton(text("删除","Delete"), true); delete.setToolTipText(text("删除", "Remove")); delete.setEnabled(steps.size() > 1 && !(running && index == 0)); delete.addActionListener(e -> remove(index)); actions.add(delete);
-                row.add(order, BorderLayout.WEST); row.add(details, BorderLayout.CENTER); row.add(actions, BorderLayout.EAST);
+                if (compact) {
+                    JPanel summary = new JPanel(new BorderLayout(7, 0));
+                    summary.setOpaque(false);
+                    summary.add(order, BorderLayout.WEST); summary.add(details, BorderLayout.CENTER);
+                    row.add(summary, BorderLayout.NORTH); row.add(actions, BorderLayout.SOUTH);
+                } else {
+                    row.add(order, BorderLayout.WEST); row.add(details, BorderLayout.CENTER); row.add(actions, BorderLayout.EAST);
+                }
                 row.setAlignmentX(Component.LEFT_ALIGNMENT);
                 stepsPanel.add(row);
                 if (i + 1 < steps.size()) stepsPanel.add(Box.createVerticalStrut(7));
@@ -312,7 +341,7 @@ final class RuleEditor {
 
         private void styleTrigger(JPanel card, boolean selected) {
             card.setBorder(BorderFactory.createCompoundBorder(new RoundedBorder(selected ? new Color(0xF2FAF9) : WHITE,
-                    selected ? ACCENT : LINE, 16), new EmptyBorder(12, 14, 12, 14)));
+                    selected ? ACCENT : LINE, 16), (compact ? new EmptyBorder(6, 8, 6, 8) : new EmptyBorder(12, 14, 12, 14))));
             JLabel check = (JLabel) ((BorderLayout) card.getLayout()).getLayoutComponent(BorderLayout.EAST);
             check.setText(selected ? "●" : "○");
             check.setForeground(selected ? ACCENT : MUTED);
@@ -332,18 +361,18 @@ final class RuleEditor {
             JDialog sheet = new JDialog(dialog, text("执行动作", "Action"), JDialog.ModalityType.APPLICATION_MODAL);
             JPanel body = new JPanel(new GridBagLayout());
             body.setBackground(WHITE);
-            body.setBorder(new EmptyBorder(22, 24, 18, 24));
+            body.setBorder(compact ? new EmptyBorder(8, 10, 8, 10) : new EmptyBorder(22, 24, 18, 24));
             GridBagConstraints gc = new GridBagConstraints(); gc.insets = new Insets(5, 4, 5, 4); gc.fill = GridBagConstraints.HORIZONTAL; gc.weightx = 1;
             int row = 0;
             JTextField flow = new JTextField(FlomProtocol.flowText(initial.flow()), 12);
             boolean keep = running && index != null && index == 0;
-            addField(body, gc, row++, text("流量 (mL/min)", "Flow (mL/min)"), flow);
+            addField(body, gc, row++, text("流量 (mL/min)", "Flow (mL/min)"), keep ? flow : FlowHistory.field(flow));
             flow.setEnabled(!keep);
             if (keep) {
                 flow.setText(text("沿用当前流量","Current setpoint"));
                 JLabel kept = new JLabel(text("首段将沿用启动确认时的当前流量", "The first step uses the flow confirmed at start"));
                 kept.setFont(FONT.deriveFont(12f)); kept.setForeground(MUTED);
-                gc.gridx = 1; gc.gridy = row++; body.add(kept, gc);
+                gc.gridx = compact ? 0 : 1; gc.gridy = compact ? row++ * 2 : row++; body.add(kept, gc);
             }
             int h = initial.seconds() / 3600, m = initial.seconds() / 60 % 60, s = initial.seconds() % 60;
             JFormattedTextField hours = numberField(h), minutes = numberField(m), seconds = numberField(s);
@@ -373,12 +402,24 @@ final class RuleEditor {
             });
             buttons.add(cancel); buttons.add(done);
             JPanel page = new JPanel(new BorderLayout(0, 14)); page.setBackground(WHITE); page.add(body, BorderLayout.CENTER); page.add(buttons, BorderLayout.SOUTH);
-            sheet.setContentPane(page); sheet.getRootPane().setDefaultButton(null); sheet.pack(); sheet.setMinimumSize(new Dimension(440, sheet.getHeight())); sheet.setLocationRelativeTo(dialog); sheet.setVisible(true);
+            sheet.setContentPane(page); sheet.getRootPane().setDefaultButton(null); sheet.pack();
+            if (compact) {
+                sheet.setSize(Math.min(screen.width - 12, 360), Math.min(screen.height - 12, sheet.getHeight()));
+                sheet.setLocationRelativeTo(dialog);
+            } else {
+                sheet.setMinimumSize(new Dimension(440, sheet.getHeight())); sheet.setLocationRelativeTo(dialog);
+            }
+            sheet.setVisible(true);
         }
 
         private void addField(JPanel panel, GridBagConstraints gc, int row, String label, Component component) {
-            gc.gridx = 0; gc.gridy = row; gc.weightx = 0; JLabel title = new JLabel(label); title.setFont(FONT.deriveFont(Font.BOLD, 13f)); title.setForeground(INK); panel.add(title, gc);
-            gc.gridx = 1; gc.weightx = 1; panel.add(component, gc);
+            JLabel title = new JLabel(label);
+            title.setFont(FONT.deriveFont(Font.BOLD, 13f)); title.setForeground(INK);
+            gc.gridx = 0; gc.gridy = compact ? row * 2 : row; gc.weightx = 0;
+            panel.add(title, gc);
+            gc.gridx = compact ? 0 : 1;
+            gc.gridy = compact ? row * 2 + 1 : row;
+            gc.weightx = 1; panel.add(component, gc);
         }
 
         private JFormattedTextField numberField(int value) {
@@ -429,6 +470,10 @@ final class RuleEditor {
             b.setMargin(new Insets(6, 10, 6, 10));
             
             return b;
+        }
+
+        private static String wrap(String value) {
+            return "<html><div style='width:210px'>" + value + "</div></html>";
         }
 
         private String text(String zh, String english) { return en ? english : zh; }

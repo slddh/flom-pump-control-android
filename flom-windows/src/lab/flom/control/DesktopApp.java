@@ -23,16 +23,27 @@ public final class DesktopApp extends JFrame {
     final JTextArea history = new JTextArea();
     final JComboBox<String> ports = new JComboBox<>(), framing = new JComboBox<>(new String[]{"9600 · 8N2","9600 · 8N1"});
     final JTextField input = new JTextField();
-    final JComboBox<String> recipes = new JComboBox<>();
+    private final JPanel ruleList=panel(new GridLayout(0,1,0,8));
+    private final List<JLabel> ruleDetails=new ArrayList<>();
+    Recipe activeRule;
+    private JPanel controlCards;
+    private JPanel serialRows;
+    private Card liveCard, manualCard;
+    private boolean compact;
+    private int lastStep = -1;
+    private JButton windowMenu;
+    private JLabel brandLabel;
+    private JPanel quickBar;
+    private JLabel quickStatus;
+    private JLabel manualTitle, liveWarning, quickProgress;
+    private JButton quickStart, quickStop;
     final List<Recipe> library = new ArrayList<>();
     final JLabel status=label("",17,true,WHITE), reported=label("",57,true,WHITE),
             target=label("",15,true,WHITE), updated=label("",13,false,new Color(0xC7E5E3)),
-            sub=label("",14,false,MUTE), ruleTitle=label("",17,true,INK),
             badge=label("",13,true,TEAL), feedback=label("",13,false,MUTE);
-    JButton connect, refresh, start, stop, apply, add, edit, remove, run, maintenance;
+    JButton connect, refresh, start, stop, apply, add, maintenance;
     private boolean english, locked, scanning;
     private final boolean preview;
-    private final JPanel ruleBody = panel(new BorderLayout(12,8));
     private final Timer clock = new Timer(250, e->update());
     private JDialog logWindow;
 
@@ -54,65 +65,166 @@ public final class DesktopApp extends JFrame {
             english = Files.exists(HOME.resolve("english"));
             try { if (Files.exists(RULES)) library.addAll(Recipe.load(RULES)); }
             catch (IOException | RuntimeException e) { locked=true; log("!   "+e); }
+            if (!locked) FlowHistory.initialize(library);
         }
         history.setEditable(false); history.setFont(new Font(Font.MONOSPACED,0,14)); history.setMargin(new Insets(12,12,12,12));
         input.putClientProperty("JTextField.placeholderText","0.010 – 2.000");
         input.setFont(font(17,true));
         ports.setPreferredSize(new Dimension(119,37)); framing.setPreferredSize(new Dimension(143,37));
-        recipes.setPreferredSize(new Dimension(222,38));
-        recipes.addActionListener(e -> update());
         layoutPage(); reload(0);
-        setMinimumSize(new Dimension(888,652));
-        setSize(990,715); setLocationRelativeTo(null);
+        setMinimumSize(new Dimension(320,420));
+        Rectangle bounds=usableScreen();
+        setSize(Math.min(990,bounds.width),Math.min(715,bounds.height)); setLocationRelativeTo(null);
         if (!preview) clock.start();
     }
     String t(String zh, String en) { return english ? en : zh; }
+    private static final class Page extends JPanel implements Scrollable {
+        Page() { setLayout(new BoxLayout(this,BoxLayout.Y_AXIS)); }
+        public Dimension getPreferredScrollableViewportSize() { return new Dimension(900,650); }
+        public int getScrollableUnitIncrement(Rectangle r,int o,int d) { return 20; }
+        public int getScrollableBlockIncrement(Rectangle r,int o,int d) { return Math.max(20,r.height-30); }
+        public boolean getScrollableTracksViewportWidth() { return true; }
+        public boolean getScrollableTracksViewportHeight() { return false; }
+    }
+    private static void section(Page page, JComponent c) {
+        c.setAlignmentX(Component.LEFT_ALIGNMENT);
+        if(!(c instanceof Card)) c.setMaximumSize(new Dimension(Integer.MAX_VALUE,c.getPreferredSize().height));
+        page.add(c); page.add(Box.createVerticalStrut(10));
+    }
+    private Rectangle usableScreen() {
+        GraphicsConfiguration gc=getGraphicsConfiguration();
+        Rectangle screen=gc.getBounds();
+        Insets insets=Toolkit.getDefaultToolkit().getScreenInsets(gc);
+        return new Rectangle(screen.x+insets.left,screen.y+insets.top,
+                screen.width-insets.left-insets.right,screen.height-insets.top-insets.bottom);
+    }
+    void sizePreset(int denominator) {
+        Rectangle b=usableScreen();
+        int width=switch(denominator){
+            case 0 -> Math.min(b.width,990);
+            case 2 -> b.width/2;
+            default -> b.width/denominator;
+        };
+        int height=denominator==2 ? b.height/2 : denominator==0 ? Math.min(b.height,715) : b.height;
+        width=Math.max(width,getMinimumSize().width); height=Math.max(height,getMinimumSize().height);
+        setExtendedState(Frame.NORMAL);
+        setBounds(b.x+(denominator==0?(b.width-width)/2:b.width-width),
+                b.y+(denominator==0?(b.height-height)/2:0),width,height);
+    }
+    private void showSizes() {
+        JPopupMenu menu=new JPopupMenu();
+        String[] labels={t("右侧 1/3 宽","Right third"),t("右侧 1/4 宽","Right quarter"),
+                t("右上角 1/4 屏","Top right quadrant"),t("默认大小","Default size")};
+        int[] sizes={3,4,2,0};
+        for (int i=0;i<sizes.length;i++) {
+            int size=sizes[i]; JMenuItem choice=new JMenuItem(labels[i]);
+            choice.addActionListener(e -> sizePreset(size)); menu.add(choice);
+        }
+        menu.show(windowMenu,0,windowMenu.getHeight());
+    }
     void layoutPage() {
-        JPanel page=panel(new BorderLayout(0,15)); page.setOpaque(true); page.setBackground(PAGE); page.setBorder(pad(20,26));
-        JLabel brand=label("FLOM",25,true,INK); brand.setIcon(new ImageIcon(logo(40))); brand.setIconTextGap(12);
+        Page page=new Page(); page.setBackground(PAGE); page.setBorder(pad(12,12));
+        brandLabel=label("FLOM",23,true,INK);
+        brandLabel.setIcon(new ImageIcon(logo(32))); brandLabel.setIconTextGap(8);
+        windowMenu=button(t("窗口","Size"),null,this::showSizes);
+        windowMenu.setToolTipText(t("调整窗口大小","Resize window"));
         maintenance=button(t("维护","Tools"),null,this::tools);
-        JPanel head=line(row(7,brand,label("  /  SP-21-12S",15,false,MUTE)),
-                row(4,button(t("命令日志","Log"),null,this::showLog),maintenance,button(t("EN","中文"),PALE,this::toggle)));
-        JPanel top=panel(new BorderLayout(0,16)); top.add(head,BorderLayout.NORTH);
-        Card serial=new Card(false,11,14);
+        JPanel head=panel(new BorderLayout(5,5)); head.add(brandLabel,BorderLayout.CENTER);
+        JPanel tools=row(2,windowMenu,button(t("日志","Log"),null,this::showLog),maintenance,button(t("EN","中文"),PALE,this::toggle));
+        for (Component c:tools.getComponents()) ((JButton)c).setMargin(new Insets(6,7,6,7));
+        head.add(tools,BorderLayout.EAST);
+        section(page,head);
+        Card serial=new Card(false,8,10);
         refresh=button(t("刷新","Refresh"),null,this::scan);
         connect=button("",TEAL,()->{ if(ctl.state.open()) disconnect(false); else open(); });
-        serial.add(row(7,label(t("串口","Port"),14,true,INK),ports,refresh,framing),BorderLayout.WEST);
-        serial.add(row(8,badge,connect),BorderLayout.EAST);
-        top.add(serial); page.add(top,BorderLayout.NORTH);
-
-        JPanel center=panel(new GridLayout(1,2,16,0));
-        Card live=new Card(true,21,25);
-        live.add(line(status,label(t("泵回报流量","Reported flow"),14,false,new Color(0xD0EFEC))),BorderLayout.NORTH);
-        reported.setFont(new Font("Segoe UI",Font.BOLD,60));
-        JPanel metric=panel(new GridBagLayout()); GridBagConstraints align=new GridBagConstraints(); align.weightx=1; align.anchor=GridBagConstraints.WEST; metric.add(row(6,reported,label("mL/min",17,false,new Color(0xC8EAE7))),align); live.add(metric);
-        live.add(line(target,updated),BorderLayout.SOUTH);
-        center.add(live);
-        Card manual=new Card(false,19,21);
-        manual.add(line(label(t("手动控制","Manual control"),18,true,INK),label("0.010–2.000 mL/min ",13,false,MUTE)),BorderLayout.NORTH);
+        serialRows=panel(new GridLayout(0,1,0,6));
+        JPanel portRow=panel(new BorderLayout(6,0));
+        portRow.add(ports); portRow.add(refresh,BorderLayout.EAST);
+        serialRows.add(portRow);
+        serialRows.add(line(framing,connect));
+        serialRows.add(badge);
+        serial.add(serialRows);
+        liveCard=new Card(true,12,16);
+        liveCard.add(line(status,label(t("泵回报流量","Reported flow"),13,false,new Color(0xD0EFEC))),BorderLayout.NORTH);
+        reported.setFont(new Font("Segoe UI",Font.BOLD,42));
+        JPanel metric=panel(new BorderLayout());
+        metric.add(row(5,reported,label("mL/min",16,false,new Color(0xC8EAE7))));
+        liveWarning=label("",13,true,new Color(0xFFC3AB));
+        metric.add(liveWarning,BorderLayout.SOUTH); liveCard.add(metric);
+        liveCard.add(line(target,updated),BorderLayout.SOUTH);
+        manualCard=new Card(false,12,16);
+        manualTitle=label(t("手动控制","Manual control"),18,true,INK);
+        manualCard.add(manualTitle,BorderLayout.NORTH);
         apply=button(t("设置流量","Set flow"),PALE,this::setFlow);
         start=button(t("启动泵","Start pump"),TEAL,this::start);
         stop=button("",CORAL,ctl::stop);
-        JPanel values = panel(new GridLayout(2,1,0,12));
-        values.add(line(input,apply));
-        JPanel actions=panel(new GridLayout(1,2,10,0)); actions.add(start); actions.add(stop); values.add(actions);
-        manual.add(values);
-        manual.add(label(t("启动前会重新核对泵状态和设定流量。","Status and setpoint are checked again before starting."),12,false,MUTE),BorderLayout.SOUTH);
-        center.add(manual); page.add(center);
-        JPanel bottom=panel(new BorderLayout(0,10));
-        Card rules=new Card(false,16,22);
-        add=button(t("＋ 新建自动化","+ New rule"),PALE,()->editRule(null));
-        rules.add(line(ruleTitle,add), BorderLayout.NORTH);
-        edit=button(t("编辑","Edit"),null,()->editRule(selected()));
-        remove=button(t("删除","Delete"),null,this::delete);
-        run=button(t("查看并运行","Review & run"),TEAL,this::review);
-        ruleBody.setPreferredSize(new Dimension(640,76)); rules.add(ruleBody);
-        bottom.add(rules);
-        feedback.setBorder(new EmptyBorder(0,5,0,5));
-        feedback.setPreferredSize(new Dimension(100,38));
-        bottom.add(feedback,BorderLayout.SOUTH);
-        page.add(bottom,BorderLayout.SOUTH);
-        setContentPane(page); drawRules(); update(); revalidate(); repaint();
+        JPanel values=panel(new GridLayout(0,1,0,7));
+        JPanel entry=panel(new BorderLayout(6,0));
+        entry.add(FlowHistory.field(input)); entry.add(apply,BorderLayout.EAST);
+        values.add(entry);
+        JPanel actions=panel(new GridLayout(1,2,8,0)); actions.add(start); actions.add(stop); values.add(actions);
+        manualCard.add(values);
+        controlCards=panel(new GridLayout(2,1,0,10));
+        compact=false; arrange(false); section(page,controlCards); section(page,serial);
+        Card rules=new Card(false,12,12);
+        add=button(t("＋ 新建","+ New"),PALE,()->editRule(null));
+        rules.add(line(label(t("自动化","Automation"),18,true,INK),add),BorderLayout.NORTH);
+        rules.add(ruleList); section(page,rules);
+        feedback.setBorder(pad(4,2)); section(page,feedback);
+        feedback.setMaximumSize(new Dimension(Integer.MAX_VALUE,30));
+        JScrollPane scroll=new JScrollPane(page);
+        scroll.getViewport().setBackground(PAGE);
+        scroll.setBorder(null); scroll.getVerticalScrollBar().setUnitIncrement(20);
+        scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        JPanel shell=panel(new BorderLayout());
+        quickBar=panel(new BorderLayout(6,3));
+        quickBar.setOpaque(true); quickBar.setBackground(WHITE); quickBar.setBorder(pad(5,10));
+        quickStatus=label("",14,true,INK);
+        quickStart=button(t("启动泵","Start pump"),TEAL,this::start);
+        quickStop=button(t("停止泵","Stop pump"),CORAL,ctl::stop);
+        JPanel quickActions=panel(new GridLayout(1,2,6,0));
+        quickActions.add(quickStart); quickActions.add(quickStop);
+        quickProgress=label("",13,true,TEAL);
+        JPanel quickInfo=panel(new GridLayout(0,1));
+        quickInfo.add(quickStatus); quickInfo.add(quickProgress);
+        quickBar.add(quickInfo,BorderLayout.NORTH); quickBar.add(quickActions);
+        quickBar.setVisible(false);
+        shell.add(scroll); shell.add(quickBar,BorderLayout.SOUTH); setContentPane(shell);
+        scroll.getViewport().addChangeListener(e->{
+            boolean show=scroll.getViewport().getViewPosition().y >
+                    controlCards.getY()+controlCards.getHeight()-45;
+            if(quickBar.isVisible()!=show) { quickBar.setVisible(show); shell.revalidate(); shell.repaint(); }
+        });
+        scroll.getViewport().addComponentListener(new ComponentAdapter() {
+            @Override public void componentResized(ComponentEvent e) { arrange(scroll.getViewport().getWidth() >= 760); }
+        });
+        drawRules(); update(); revalidate(); repaint();
+    }
+    void arrange(boolean wide) {
+        int width=getContentPane().getWidth();
+        brandLabel.setText(width>0 && width<410?"":"FLOM");
+        input.putClientProperty("JTextField.placeholderText", width>0 && width<370?"mL/min":"0.010 – 2.000");
+        input.setToolTipText("0.010 – 2.000 mL/min");
+        if(controlCards==null || compact==!wide) return;
+        compact=!wide; controlCards.removeAll();
+        controlCards.setLayout(wide?new GridLayout(1,2,12,0):new GridLayout(2,1,0,10));
+        controlCards.add(liveCard); controlCards.add(manualCard);
+        controlCards.setMaximumSize(new Dimension(Integer.MAX_VALUE,controlCards.getPreferredSize().height));
+        if(serialRows!=null) {
+            serialRows.removeAll();
+            if(wide) {
+                serialRows.setLayout(new FlowLayout(FlowLayout.LEFT,8,0));
+                serialRows.add(ports); serialRows.add(refresh); serialRows.add(framing);
+                serialRows.add(connect); serialRows.add(badge);
+            } else {
+                serialRows.setLayout(new GridLayout(0,1,0,6));
+                JPanel portRow=panel(new BorderLayout(6,0));
+                portRow.add(ports); portRow.add(refresh,BorderLayout.EAST);
+                serialRows.add(portRow); serialRows.add(line(framing,connect)); serialRows.add(badge);
+            }
+            serialRows.revalidate();
+        }
+        controlCards.revalidate(); controlCards.repaint();
     }
     private void toggle() {
         english=!english;
@@ -171,32 +283,41 @@ public final class DesktopApp extends JFrame {
         try { f=PumpProgram.parseFlow(input.getText()); }
         catch(IllegalArgumentException e){ alert(t("请输入 0.010 至 2.000 mL/min，最多三位小数。","Enter 0.010 to 2.000 mL/min, up to three decimal places.")); return; }
         if(confirm(t("将泵的设定流量改为 ","Set pump flow to ")+flowText(f)+" mL/min?",t("确认设置","Set flow"))) {
-            ctl.command(msg("正在写入并回读…","Setting and verifying…"),(s,ok)->s.setFlow(f,ok));
+            ctl.command(msg("正在写入并回读…","Setting and verifying…"),(s,ok)->{
+                PumpText result=s.setFlow(f,ok);
+                if (!result.warning()) FlowHistory.record(f);
+                return result;
+            });
         }
     }
 
     private void drawRules() {
-        ruleBody.removeAll();
-        if (library.isEmpty()) {
-            JPanel empty=panel(new GridLayout(2,1,0,3));
-            empty.add(label(t("定时停泵，或按顺序改变流量","Stop on a timer or change flow in steps"),16,true,TEAL));
-            empty.add(label(t("可以先离线创建规则，连接泵后再确认运行。","Create rules offline. Connect the pump to review and run them."),14,false,MUTE));
-            empty.setBorder(pad(8,16)); empty.setOpaque(true); empty.setBackground(new Color(0xEFF9F6));
-            ruleBody.add(empty);
-        } else {
-            ruleBody.add(line(recipes,row(5,edit,remove,run)),BorderLayout.NORTH); ruleBody.add(sub);
+        ruleList.removeAll(); ruleDetails.clear();
+        if(library.isEmpty()) ruleList.add(label(t("暂无规则，可离线新建。","No rules yet. Create one offline."),14,false,MUTE));
+        for(Recipe r:library) {
+            Card item=new Card(false,8,8);
+            JLabel name=label(r.name(),16,true,INK);
+            name.setToolTipText(t("点击查看规则","Click to review rule"));
+            name.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            name.addMouseListener(new MouseAdapter() {
+                @Override public void mouseClicked(MouseEvent e) { review(r); }
+            });
+            JLabel detail=label("",13,false,MUTE); ruleDetails.add(detail);
+            JButton review=button(t("查看 / 运行","Review / run"),TEAL,()->review(r));
+            JButton change=button(t("编辑","Edit"),null,()->editRule(r));
+            JButton del=button(t("删除","Delete"),null,()->delete(r));
+            JPanel buttons=panel(new BorderLayout(4,0));
+            for (JButton b:List.of(review,change,del)) b.setMargin(new Insets(6,6,6,6));
+            buttons.add(review); buttons.add(row(2,change,del),BorderLayout.EAST);
+            JPanel description=panel(new GridLayout(0,1,0,3));
+            description.add(name); description.add(detail);
+            item.add(description,BorderLayout.NORTH); item.add(buttons,BorderLayout.SOUTH);
+            item.putClientProperty("actions",List.of(change,del));
+            ruleList.add(item);
         }
-        ruleBody.revalidate(); ruleBody.repaint();
+        ruleList.revalidate(); ruleList.repaint();
     }
-    private Recipe selected() {
-        int i=recipes.getSelectedIndex();
-        return i>=0 && i<library.size() ? library.get(i) : null;
-    }
-    void reload(int i) {
-        recipes.setModel(new DefaultComboBoxModel<>(library.stream().map(Recipe::name).toArray(String[]::new)));
-        if(!library.isEmpty()) recipes.setSelectedIndex(Math.max(0,Math.min(i,library.size()-1)));
-        drawRules(); update();
-    }
+    void reload(int ignored) { drawRules(); update(); }
     private void editRule(Recipe old) {
         Recipe item=RuleEditor.edit(this,english,old); if(item==null) return;
         List<Recipe> list=new ArrayList<>(library); list.remove(old);
@@ -205,8 +326,7 @@ public final class DesktopApp extends JFrame {
         }
         list.add(0,item); persist(list);
     }
-    private void delete() {
-        Recipe r=selected();
+    private void delete(Recipe r) {
         if(r!=null && confirm(t("删除自动化规则「","Delete rule “")+r.name()+t("」？","”?"),t("删除","Delete"))) {
             List<Recipe> list=new ArrayList<>(library); list.remove(r); persist(list);
         }
@@ -214,26 +334,46 @@ public final class DesktopApp extends JFrame {
     private void persist(List<Recipe> list) {
         try {
             Files.createDirectories(HOME); Recipe.save(RULES,list);
+            for(Recipe r:list) if(!library.contains(r)) FlowHistory.recordPlan(r);
             library.clear(); library.addAll(list);
             ctl.notice=msg("自动化列表已保存，未向泵发送操作指令。","Saved locally. No pump controls sent.");
             reload(0);
         } catch(IOException | RuntimeException e){ alert(t("无法保存规则 · ","Could not save rules · ")+e.getMessage()); }
     }
-    private void review() {
-        Recipe r=selected(); if(r==null || !canRun(r)) return;
-        PumpProgram plan=r.resolve(setpoint());
+    private void review(Recipe r) {
+        if(r==null) return;
+        boolean runnable=canRun(r);
+        PumpProgram plan=runnable?r.resolve(setpoint()):r.plan();
         StringBuilder text=new StringBuilder(r.name()+"\n");
         text.append(r.running()?t("沿用运行中的流量，从确认后开始计时","Time the current run after confirmation"):
                 t("启动泵并按以下顺序运行","Start the pump and run these steps"));
         int n=1;
-        for(PumpProgram.Step s:plan.steps())
-            text.append(String.format(java.util.Locale.ROOT,"%n%02d     %s mL/min     %s",n++,flowText(s.flow()),PumpProgram.duration(s.seconds())));
+        for(PumpProgram.Step s:plan.steps()) {
+            String flow=r.running() && n==1 && !runnable ? t("沿用当前流量","Current flow") : flowText(s.flow())+" mL/min";
+            text.append(String.format(java.util.Locale.ROOT,"%n%02d   %s   %s",n++,flow,PumpProgram.duration(s.seconds())));
+        }
         text.append(t("\n结束后停泵。换速时会短暂停泵。","\nStop at the end. Flow changes briefly stop the pump.")).append(caution());
         JTextArea view=new JTextArea(text.toString(),Math.min(16,plan.steps().size()+7),43);
-        view.setFont(font(14,false)); view.setEditable(false); view.setCaretPosition(0); view.setMargin(new Insets(8,10,8,10));
-        if(confirm(new JScrollPane(view),t("确认执行","Run now")) && canRun(r)) {
+        view.setLineWrap(true); view.setWrapStyleWord(true); view.setFont(font(14,false)); view.setEditable(false); view.setCaretPosition(0); view.setMargin(new Insets(8,10,8,10));
+        JScrollPane scroll=new JScrollPane(view);
+        scroll.setPreferredSize(new Dimension(Math.min(440,Math.max(220,getWidth()-70)),Math.min(280,Math.max(100,getHeight()-180))));
+        JPanel reviewPanel=panel(new BorderLayout(0,6));
+        reviewPanel.add(scroll);
+        if(ctl.canStop() && mode()!=Mode.STOPPED) {
+            JButton emergency=button(t("立即请求停泵","Request stop now"),CORAL,()->{
+                ctl.stop();
+                Window w=SwingUtilities.getWindowAncestor(reviewPanel);
+                if(w!=null) w.dispose();
+            });
+            reviewPanel.add(emergency,BorderLayout.SOUTH);
+        }
+        if(!runnable) {
+            JOptionPane.showMessageDialog(this,reviewPanel,t("查看规则 · 当前无法运行","Review rule · Run unavailable"),JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        if(confirm(reviewPanel,t("确认执行","Run now")) && canRun(r)) {
             if(r.running() && setpoint()!=plan.steps().get(0).flow()){alert(t("流量已改变，请重新确认。","Setpoint changed. Review again."));return;}
-            ctl.run(plan,r.running());
+            activeRule=r; lastStep=-1; ctl.run(plan,r.running());
         }
     }
     private boolean canRun(Recipe r) {
@@ -288,7 +428,10 @@ public final class DesktopApp extends JFrame {
         p.add(new JScrollPane(history));
         p.add(line(label(t("本次会话 · 最近约 20 万字符","This session · Last ~200k characters"),13,false,MUTE),
                 button(t("复制全部","Copy all"),TEAL,()->{history.selectAll();history.copy();history.select(0,0);})),BorderLayout.SOUTH);
-        logWindow.setContentPane(p); logWindow.setSize(675,450); logWindow.setLocationRelativeTo(this); logWindow.setVisible(true);
+        logWindow.setContentPane(p);
+        Dimension screen=Toolkit.getDefaultToolkit().getScreenSize();
+        logWindow.setSize(Math.min(675,screen.width-30),Math.min(450,screen.height-50));
+        logWindow.setLocationRelativeTo(this); logWindow.setVisible(true);
     }
 
     void update() {
@@ -312,29 +455,62 @@ public final class DesktopApp extends JFrame {
         start.setEnabled(idle && stopped && validFlow(setpoint()));
         stop.setText(ctl.program?t("停泵并取消","Stop & cancel"):t("停止泵","Stop pump"));
         stop.setEnabled(ctl.canStop());
-        add.setEnabled(idle && !locked); edit.setEnabled(idle && !locked); remove.setEnabled(idle && !locked);
-        recipes.setEnabled(idle); Recipe rule=selected(); run.setEnabled(canRun(rule));
-        ruleTitle.setText(t("自动化","Automation")+(library.isEmpty()?"":"   ·   "+library.size()));
-        if (!preview && !ctl.ready()) ruleTitle.setText(ctl.powerApi.isCompletedExceptionally()
-                ? t("自动化不可用 · 防休眠组件加载失败","Automation unavailable · Power API failed")
-                : t("自动化 · 正在准备计时功能…","Automation · Preparing timer…"));
-        if(rule!=null) {
-            PumpProgram p=rule.plan();
-            String desc=(rule.running()?t("泵已在运行","Already running"):t("手动确认启动","Start on confirmation"))
-                    +"    ·    "+p.steps().size()+t(" 段"," steps")+"    ·    "+PumpProgram.duration(p.totalSeconds())
-                    +"    →    "+t("停泵","Stop");
+        String progressText="";
+        if(state.progress()!=null && activeRule!=null) {
+            ProgramRunner.Progress p=state.progress();
+            if(!preview && p.phase()==ProgramRunner.Phase.RUNNING && lastStep!=p.index() && validFlow(setpoint())){
+                lastStep=p.index(); FlowHistory.record(setpoint());
+            }
+            progressText=t("第 ","Step ")+(p.index()+1)+" / "+activeRule.plan().steps().size()+" · "+switch(p.phase()) {
+                case PREPARING -> t("正在核对流量…","Checking setpoint…");
+                case STOPPING -> t("正在停泵…","Stopping…");
+                case RUNNING -> t("剩余 ","Remaining ")+PumpProgram.duration(Math.max(0,(p.deadline()-Controller.now()+999)/1000));
+            };
+        }
+        if(manualTitle!=null) {
+            int titleSize=progressText.isEmpty()?18:14;
+            if(manualTitle.getFont().getSize()!=titleSize) manualTitle.setFont(font(titleSize,true));
+            manualTitle.setText(progressText.isEmpty()?t("手动控制","Manual control"):progressText);
+            manualTitle.setForeground(progressText.isEmpty()?INK:TEAL);
+        }
+        if(quickProgress!=null) {
+            quickProgress.setText(progressText); quickProgress.setVisible(!progressText.isEmpty());
+        }
+        if(liveWarning!=null) {
+            boolean warning=state.issue()!=null || ctl.notice.warning();
+            liveWarning.setText(warning?t("状态异常，请检查泵面板和日志","Warning · Check pump and log"):"");
+            liveWarning.setToolTipText(warning?(state.issue()!=null?state.issue().in(english):ctl.notice.in(english)):null);
+            liveWarning.setVisible(warning);
+        }
+        if(quickStatus!=null) {
+            boolean warning=state.issue()!=null || ctl.notice.warning();
+            quickStatus.setText(warning?t("状态异常 · 检查泵面板和日志","Warning · Check pump and log"):
+                    status.getText()+" · "+reported.getText()+" mL/min");
+            quickStatus.setForeground(warning?CORAL:INK);
+            quickStatus.setToolTipText(warning?(state.issue()!=null?state.issue().in(english):ctl.notice.in(english)):null);
+            quickStart.setEnabled(start.isEnabled());
+            quickStop.setEnabled(stop.isEnabled()); quickStop.setText(stop.getText());
+        }
+        add.setEnabled(idle && !locked);
+        for(int i=0;i<library.size() && i<ruleDetails.size();i++) {
+            Recipe rule=library.get(i); PumpProgram p=rule.plan();
+            String desc=(rule.running()?t("沿用运行流量","Use running flow"):t("确认后启动","Start on confirmation"))
+                    +" · "+p.steps().size()+t(" 段"," steps")+" · "+PumpProgram.duration(p.totalSeconds())
+                    +" → "+t("停泵","Stop");
             ProgramRunner.Progress progress=state.progress();
-            if(progress!=null) {
+            if(progress!=null && rule==activeRule) {
                 int idx=progress.index();
-                String next=idx+1<p.steps().size()?flowText(p.steps().get(idx+1).flow())+" mL/min":t("停泵","Stop");
-                desc=t("第 ","Step ")+(idx+1)+" / "+p.steps().size()+"    ·    "+switch(progress.phase()){
+                desc=t("第 ","Step ")+(idx+1)+" / "+p.steps().size()+" · "+switch(progress.phase()){
                     case PREPARING -> t("正在核对流量…","Checking setpoint…");
                     case STOPPING -> t("正在停泵…","Stopping…");
-                    case RUNNING -> t("本段剩余 ","Remaining ")+PumpProgram.duration(Math.max(0,(progress.deadline()-Controller.now()+999)/1000))
-                            +"    →    "+next;
+                    case RUNNING -> t("本段剩余 ","Remaining ")+PumpProgram.duration(Math.max(0,(progress.deadline()-Controller.now()+999)/1000));
                 };
             }
-            sub.setText(desc); sub.setForeground(ctl.program?TEAL:MUTE);
+            JLabel detail=ruleDetails.get(i);
+            if(!desc.equals(detail.getText())) { detail.setText(desc); detail.setToolTipText(desc); }
+            detail.setForeground(ctl.program && rule==activeRule?TEAL:MUTE);
+            Object actions=((JComponent)ruleList.getComponent(i)).getClientProperty("actions");
+            if(actions instanceof List<?> list) for(Object action:list) ((JButton)action).setEnabled(idle && !locked);
         }
         PumpText message=ctl.notice;
         if (locked) message=new PumpText("规则文件读取失败，已禁止覆盖。","Cannot read rule file. Changes disabled.",true);
